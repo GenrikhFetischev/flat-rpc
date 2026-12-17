@@ -89,3 +89,8 @@ fn unsupported_hosts_never_attempt_downloads() {
         .unwrap_err()
         .contains("other-x86_64"));
 }
+
+mod binary_schema;
+mod generation;
+pub use binary_schema::{generate as generate_adapter, Language};
+pub use generation::Generation;

@@ -1,7 +1,9 @@
-#[path = "../generated/rpc.rs"]
-mod rpc;
-#[path = "../generated/schema_generated.rs"]
-mod schema;
+mod rpc {
+    include!(concat!(env!("OUT_DIR"), "/rpc.rs"));
+}
+mod schema {
+    include!(concat!(env!("OUT_DIR"), "/schema_generated.rs"));
+}
 
 use rpc::{Notes, RpcError};
 use schema::notes::{NoteKeyT, NoteStatusT, NoteT};

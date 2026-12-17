@@ -1,6 +1,6 @@
 extern crate core;
 
-mod binary_schema;
+mod generate;
 mod parser;
 mod ir;
 mod codegen_rs;
@@ -9,6 +9,7 @@ mod codegen_ts;
 
 use std::fs;
 use clap::Parser;
+use flat_rpc_compiler::Language;
 
 
 use crate::codegen_rs::generate_rust_server_side_code;
@@ -40,6 +41,8 @@ struct Cli {
 
 #[derive(clap::Subcommand, Debug)]
 enum Command {
+  /// Generate Rust and TypeScript bindings from a schema or flat-rpc.toml.
+  Generate(generate::Options),
   /// Print the absolute path of a compatible FlatBuffers compiler.
   Flatc {
     /// Require this executable instead of FLATC or automatic discovery.
@@ -70,6 +73,7 @@ struct Args {
 fn main() {
   let cli = Cli::parse();
   let result = match cli.command {
+    Some(Command::Generate(options)) => options.run(),
     Some(Command::Flatc { flatc, offline, cache_dir }) => {
       flat_rpc_compiler::resolve(flatc.as_deref(), cache_dir.as_deref(), offline)
         .map(|path| println!("{}", path.display()))
@@ -83,21 +87,21 @@ fn main() {
 }
 
 fn run(Args { input_file, output_file, side, lang }: Args) -> Result<(), String> {
-  let rust = match (side, lang) {
-    (Side::Server, Lang::Rust) => true,
-    (Side::Client, Lang::Ts) => false,
+  let language = match (side, lang) {
+    (Side::Server, Lang::Rust) => Language::Rust,
+    (Side::Client, Lang::Ts) => Language::TypeScript,
     _ => return Err("supported targets are server/rust and client/ts".into()),
   };
   let input = fs::read(&input_file).map_err(|e| format!("{input_file}: {e}"))?;
   let generated_code = if input_file.ends_with(".bfbs") {
-    binary_schema::generate(&input, rust)?
+    flat_rpc_compiler::generate_adapter(&input, language)?
   } else {
     let source = std::str::from_utf8(&input).map_err(|e| e.to_string())?;
     let statements = parse_fbs_schema(source)?;
     if let Some(errors) = type_check(&statements) {
       return Err(errors);
     }
-    if rust { generate_rust_server_side_code(&statements) }
+    if language == Language::Rust { generate_rust_server_side_code(&statements) }
     else { generate_ts_client_side_code(&statements) }
   };
   if let Some(path) = output_file {

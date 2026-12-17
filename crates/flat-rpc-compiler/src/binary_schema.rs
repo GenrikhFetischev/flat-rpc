@@ -1,22 +1,41 @@
 //! Generate unary adapters alongside flatc's object API bindings.
 mod model;
+pub(crate) use model::resolve;
 mod typescript;
 
-pub fn generate(bytes: &[u8], rust: bool) -> Result<String, String> {
-    let model = model::resolve(bytes)?;
-    if !rust {
-        return Ok(typescript::generate(&model));
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    Rust,
+    TypeScript,
+}
+
+impl Language {
+    pub(crate) fn target(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Rust => ("--rust", "rs"),
+            Self::TypeScript => ("--ts", "ts"),
+        }
+    }
+}
+
+pub fn generate(bytes: &[u8], language: Language) -> Result<String, String> {
+    Ok(render(&resolve(bytes)?, language))
+}
+
+pub(crate) fn render(model: &model::Model, language: Language) -> String {
+    if language == Language::TypeScript {
+        return typescript::generate(model);
     }
     let mut out = "pub use ::flat_rpc_server::Failure as RpcError;\n".to_string();
-    for service in model.services {
-        let name = service.name;
+    for service in &model.services {
+        let name = &service.name;
         let mut arms = String::new();
         out.push_str(&format!("pub trait {name} {{\n"));
-        for call in service.methods {
-            let route = call.route;
-            let method = call.rust;
-            let req = call.request.rust;
-            let res = call.response.rust;
+        for call in &service.methods {
+            let route = &call.route;
+            let method = &call.rust;
+            let req = &call.request.rust;
+            let res = &call.response.rust;
             out.push_str(&format!(
                 "    async fn {method}(&self, ctx: &::flat_rpc_server::CallContext, request: {req}T) -> Result<{res}T, RpcError>;\n"
             ));
@@ -33,8 +52,8 @@ pub fn generate(bytes: &[u8], rust: bool) -> Result<String, String> {
 "#
             ));
         }
-        let suffix = service.constructor_stem;
-        let full = service.qualified_name;
+        let suffix = &service.constructor_stem;
+        let full = &service.qualified_name;
         out.push_str(&format!(
             r#"}}
 pub fn {suffix}_service(handler: &impl {name}) -> ::flat_rpc_server::Service<'_> {{
@@ -47,5 +66,5 @@ pub fn {suffix}_service(handler: &impl {name}) -> ::flat_rpc_server::Service<'_>
 "#
         ));
     }
-    Ok(out)
+    out
 }

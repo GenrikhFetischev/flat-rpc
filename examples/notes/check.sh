@@ -5,26 +5,14 @@ browser=${1:-}
 cargo build --locked -p flat-rpc
 flatc=$(target/debug/flat-rpc flatc)
 export FLATC="$flatc"
-cargo test --locked -p flat-rpc -p flat-rpc-compiler
+cargo test --locked -p flat-rpc -p flat-rpc-compiler -p flat-rpc-build
 dir=examples/notes
 out=$dir/generated
-mkdir -p "$out"
-"$flatc" -b --schema --bfbs-builtins -o "$out" "$dir/schema.fbs"
-"$flatc" --rust --ts --gen-object-api -o "$out" "$dir/schema.fbs"
+target/debug/flat-rpc generate --config "$dir/flat-rpc.toml"
+target/debug/flat-rpc generate "$dir/schema.fbs" --rust "$out/rpc.rs" --ts "$out/rpc.ts" --check
+target/debug/flat-rpc generate tests/services/notes.fbs --rust "$out/services" --ts "$out/services"
 "$flatc" --ts -o "$out" "$dir/comparison.fbs"
 "$flatc" --rust --ts --gen-object-api -o "$out" protocol/schemas/errors.fbs
-multi="$out/services"
-"$flatc" -b --schema --bfbs-builtins -o "$multi" tests/services/notes.fbs
-"$flatc" --gen-all --rust --ts --gen-object-api -o "$multi" tests/services/notes.fbs
-for target in server:rust:rs client:ts:ts; do
-  lang=${target#*:}
-  file="$out/rpc.${target##*:}"
-  set -- -i "$out/schema.bfbs" -s "${target%%:*}" -l "${lang%:*}"
-  target/debug/flat-rpc "$@" -o "$file"
-  target/debug/flat-rpc "$@" -o "$file.repeat"
-  target/debug/flat-rpc -i "$multi/notes.bfbs" -s "${target%%:*}" -l "${lang%:*}" -o "$multi/rpc.${target##*:}"
-  cmp "$file" "$file.repeat"
-done
 cd "$dir"
 npm ci --ignore-scripts --no-audit --no-fund
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/schema.ts generated/rpc.ts generated/services/rpc.ts generated/comparison.ts generated/errors.ts
@@ -32,7 +20,7 @@ node_modules/.bin/tsc --strict --module nodenext --target es2022 --noEmit consum
 wire=../../packages/flat-rpc/src
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/client.ts"
 cargo build --locked --bins --example repack
-cargo test --locked --test frames --test dispatch --test services --test context
+cargo test --locked --test frames --test dispatch --test services --test context --test generation
 node test.mjs
 node compare.mjs
 node conformance.mjs
