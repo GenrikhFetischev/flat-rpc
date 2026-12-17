@@ -198,3 +198,16 @@ test("default connections schedule no observer work", async t => {
   await result;
   assert.equal(queued.mock.callCount(), 0);
 });
+
+test("pendingCount reports live entries after settlement and shutdown", async () => {
+  const c = createConnection({ bufferedAmount: 0, send() {}, close() {} });
+  const a = c.call(get, key);
+  const b = c.call(get, key);
+  assert.equal(c.pendingCount, 2);
+  c.receive(reply(2, 1));
+  assert.equal(c.pendingCount, 1);
+  c.close();
+  await fails(a, "Disconnected");
+  await b;
+  assert.equal(c.pendingCount, 0);
+});

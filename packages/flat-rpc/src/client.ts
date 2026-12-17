@@ -134,6 +134,7 @@ export function createConnection(transport: Transport, options: ConnectionOption
 
   return {
     call, receive,
+    get pendingCount() { return pending.size; },
     disconnected: () => terminate("Disconnected", false),
     close: () => terminate("Disconnected", true),
   };

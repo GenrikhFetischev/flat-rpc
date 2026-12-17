@@ -12,6 +12,6 @@ Provide one command that regenerates code, builds the demo, starts a loopback Ru
 
 ## Preview gate
 
-- [ ] Run 10,000 calls with a recorded seed, a bounded concurrency schedule and injected errors. Record environment, versions, latency distribution, failures by code, peak queue bytes and final pending counts.
-- [ ] Require zero unexpected outcomes, no unresolved calls after the configured deadlines plus a documented scheduling tolerance, zero leaked entries, and no observed limit violations.
+- [x] Run 10,000 calls with a recorded seed, a bounded concurrency schedule and injected errors. Record environment, versions, latency distribution, failures by code, peak queue bytes and final pending counts.
+- [x] Require zero unexpected outcomes, no unresolved calls after the configured deadlines plus a documented scheduling tolerance, zero leaked entries, and no observed limit violations.
 - [ ] Publish quickstart, support matrix, protocol version, untrusted-input handling and host responsibilities, and migration notes. Ask an unfamiliar developer to add a third method without editing generated code.

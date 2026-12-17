@@ -397,7 +397,9 @@ dependencies = [
  "flat-rpc-server",
  "flat-rpc-websocket",
  "flatbuffers 26.12.11",
+ "futures-util",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
