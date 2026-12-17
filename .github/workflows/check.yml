@@ -9,15 +9,23 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .node-version
-      - name: Install flatc
+      - name: Verify cold install and offline cache reuse
         run: |
-          curl -fsSL 'https://github.com/google/flatbuffers/releases/download/v26.12.11/Linux.flatc.binary.g%2B%2B-13.zip' -o compiler.zip
-          echo '97dc397fd2ea57241a2419030299b66dc880ba0016abe6070dce3754b6ac44f9  compiler.zip' | sha256sum -c -
-          unzip compiler.zip flatc
-          chmod +x flatc
-      - run: FLATC=./flatc sh examples/notes/check.sh --browser
+          cargo build --locked -p flat-rpc
+          cache="$RUNNER_TEMP/flat-rpc"
+          mkdir -p "$RUNNER_TEMP/tools"
+          ln -s "$(command -v curl)" "$RUNNER_TEMP/tools/curl"
+          compiler=$(PATH="$RUNNER_TEMP/tools" target/debug/flat-rpc flatc --cache-dir "$cache")
+          mkdir "$RUNNER_TEMP/offline"
+          printf '%s\n' '#!/bin/sh' ': > "$RUNNER_TEMP/download-attempted"' 'exit 1' > "$RUNNER_TEMP/offline/curl"
+          chmod +x "$RUNNER_TEMP/offline/curl"
+          offline=$(PATH="$RUNNER_TEMP/offline" target/debug/flat-rpc flatc --offline --cache-dir "$cache")
+          test ! -e "$RUNNER_TEMP/download-attempted"
+          test "$offline" = "$compiler"
+          echo "FLATC=$compiler" >> "$GITHUB_ENV"
+      - run: sh examples/notes/check.sh --browser
       - name: Check Rust wire fixtures
-        run: FLATC="$PWD/flatc" cargo test --locked -p flat-rpc-core
+        run: cargo test --locked -p flat-rpc-core
   typescript:
     runs-on: ubuntu-24.04
     steps:

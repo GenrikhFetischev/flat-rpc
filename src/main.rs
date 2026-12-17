@@ -30,7 +30,31 @@ enum Lang {
 }
 
 #[derive(Parser, Debug)]
-#[command(author, version, about)]
+#[command(author, version, about, subcommand_negates_reqs = true, args_conflicts_with_subcommands = true)]
+struct Cli {
+  #[command(subcommand)]
+  command: Option<Command>,
+  #[command(flatten)]
+  generation: Option<Args>,
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum Command {
+  /// Print the absolute path of a compatible FlatBuffers compiler.
+  Flatc {
+    /// Require this executable instead of FLATC or automatic discovery.
+    #[arg(long)]
+    flatc: Option<std::path::PathBuf>,
+    /// Use only locally available compilers.
+    #[arg(long)]
+    offline: bool,
+    /// Override the per-user compiler cache.
+    #[arg(long)]
+    cache_dir: Option<std::path::PathBuf>,
+  },
+}
+
+#[derive(clap::Args, Debug)]
 struct Args {
   #[arg(short, long)]
   input_file: String,
@@ -44,7 +68,15 @@ struct Args {
 
 
 fn main() {
-  if let Err(message) = run(Args::parse()) {
+  let cli = Cli::parse();
+  let result = match cli.command {
+    Some(Command::Flatc { flatc, offline, cache_dir }) => {
+      flat_rpc_compiler::resolve(flatc.as_deref(), cache_dir.as_deref(), offline)
+        .map(|path| println!("{}", path.display()))
+    }
+    None => run(cli.generation.expect("required generation options")),
+  };
+  if let Err(message) = result {
     eprintln!("flat-rpc: {message}");
     std::process::exit(1);
   }

@@ -2,20 +2,10 @@
 set -eu
 cd "$(dirname "$0")/../.."
 browser=${1:-}
-flatc=${FLATC:-flatc}
-if [ "$("$flatc" --version)" != "flatc version 26.12.11" ]; then
-  echo "Expected flatc 26.12.11 on PATH or in FLATC" >&2
-  exit 1
-fi
-# Cargo runs the codec build script from its own crate directory.
-FLATC=$(command -v "$flatc")
-case "$FLATC" in
-  /*) ;;
-  *) FLATC="$PWD/$FLATC" ;;
-esac
-export FLATC
-cargo test --locked
-cargo build --locked
+cargo build --locked -p flat-rpc
+flatc=$(target/debug/flat-rpc flatc)
+export FLATC="$flatc"
+cargo test --locked -p flat-rpc -p flat-rpc-compiler
 dir=examples/notes
 out=$dir/generated
 mkdir -p "$out"
