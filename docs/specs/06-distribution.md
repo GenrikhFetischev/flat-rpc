@@ -29,6 +29,6 @@ Offline mode permits local sources only. If none work, report the expected versi
 
 ## Legacy retirement
 
-- [ ] Pass the [schema matrix](04-codegen.md#preview-schema-matrix), process round trips, browser integration and CLI diagnostics on the BFBS path. Test both direct BFBS and ordinary .fbs input through flatc.
-- [ ] Document migration from legacy root unions to service routing and the wire compatibility break. Preserve a recoverable Git revision before deleting legacy code.
-- [ ] Remove the handwritten Pest grammar, parser, legacy model, duplicated generators and unused dependencies. Retain the shared validated service model. Replace legacy-only tests with coverage of the supported CLI.
+- [x] Pass the [schema matrix](04-codegen.md#preview-schema-matrix), process round trips, browser integration and CLI diagnostics on the BFBS path. Test both direct BFBS and ordinary .fbs input through flatc.
+- [x] Document migration from legacy root unions to service routing and the wire compatibility break. Preserve a recoverable Git revision before deleting legacy code.
+- [x] Remove the handwritten Pest grammar, parser, legacy model, duplicated generators and unused dependencies. Retain the shared validated service model. Replace legacy-only tests with coverage of the supported CLI.

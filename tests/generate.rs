@@ -200,3 +200,23 @@ fn directory_output_preserves_flatc_rpc_barrel() {
         .unwrap()
         .contains("createClient"));
 }
+
+#[test]
+fn legacy_root_union_is_not_used_for_routing() {
+    let dir = tempfile::tempdir().unwrap();
+    let schema = include_str!("../examples/notes/schema.fbs");
+    for (out, envelope) in [
+        ("modern", ""),
+        ("with_root", "union Payload { NoteKey, Note, NoteStatus } table Envelope { body:Payload; } root_type Envelope;"),
+    ] {
+        fs::write(dir.path().join("schema.fbs"), format!("{schema}\n{envelope}")).unwrap();
+        ok(generate(dir.path(), &["schema.fbs", "--offline", "--rust", out, "--ts", out]));
+    }
+    for adapter in ["rpc.rs", "rpc.ts"] {
+        let read =
+            |folder: &str| fs::read_to_string(dir.path().join(folder).join(adapter)).unwrap();
+        let modern = read("modern");
+        assert!(modern.contains("notes.Notes.Get") && modern.contains("notes.Notes.Exists"));
+        assert_eq!(modern, read("with_root"));
+    }
+}
