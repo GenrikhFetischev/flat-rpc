@@ -22,19 +22,9 @@ Request and success bodies contain one ordinary FlatBuffer for the declared tabl
 
 ## Error replies
 
-The framework owns the following FlatBuffer root. Applications need no additional declarations.
+The framework owns the [RpcError root schema](../../protocol/schemas/errors.fbs). Applications need no additional declarations.
 
-```fbs
-table RpcError {
-  code:ushort;
-  message:string;
-  details:[ubyte];
-  retry_after_ms:uint;
-}
-root_type RpcError;
-```
-
-Code 0 means unspecified. Reserve 1–999 for framework errors and 1000–65535 for application errors. Preserve unknown framework codes as RemoteUnknown with their original number. Applications can supply an optional serialized FlatBuffer in details. The application owns its schema. Retry guidance is advisory and never triggers automatic replay. Field limits remain open.
+Code 0 means unspecified. Reserve 1–999 for framework errors and 1000–65535 for application errors. Preserve unknown framework codes as RemoteUnknown with their original number. Applications can supply an optional serialized FlatBuffer in details. The application owns its schema. Retry guidance is advisory and never triggers automatic replay. Limit message to 4096 UTF-8 bytes excluding the FlatBuffers string terminator and details to 65536 vector bytes. Both limits are inclusive. Enforce the configured whole-frame limit independently, including framing and serialization overhead. Exceeding either field limit on input is invalid error encoding. Reject outbound violations before sending.
 
 | Code | Name | Meaning |
 | --- | --- | --- |
@@ -46,9 +36,13 @@ Code 0 means unspecified. Reserve 1–999 for framework errors and 1000–65535 
 
 Oversized frames, invalid call IDs, invalid headers, invalid error encoding, unsupported kinds, wrong direction, and unsupported versions terminate the connection. A valid header with an undecodable request produces InvalidRequest. A malformed success payload fails that call with InvalidResponse. Late replies follow [client rules](02-client.md).
 
+## Canonical v1 fixtures
+
+The [corpus](../../protocol/fixtures/README.md) fixes the request and reply prefixes and gives one valid serialization for each body. Get uses 56 bytes, Note 64, Exists 28 and the structured application error 96 including serialized details.
+
 ## Decision from the notes experiment
 
-These measurements describe the earlier draft with routes on replies and raw error text. Remeasure replies after implementing the agreed layout.
+These measurements describe the earlier draft with routes on replies and raw error text. Use the canonical fixtures above for current sizes.
 
 Use the aligned header for the first codec implementation. The [comparison](../../examples/notes/compare.mjs) packs the same serialized body into each candidate. Run it with the notes check script. Totals include the body and exclude WebSocket overhead.
 
@@ -64,6 +58,7 @@ The 15-byte Get route placed a double vector payload at offset 23. The generated
 
 ## Acceptance
 
-- [ ] Commit golden Get request, Get success, Exists success and Application error bytes plus a human-readable description of each. Both languages decode the same values and reproduce the canonical fixture encoding. FlatBuffers writers may differ in layout, so compare decoded payload values separately from header bytes.
+- [x] Commit golden Get request, Get success, Exists success and Application error bytes plus a human-readable description of each.
+- [ ] Both languages decode the same values and reproduce the canonical fixture encoding. FlatBuffers writers may differ in layout, so compare decoded payload values separately from header bytes.
 - [ ] Exercise every truncated header length, zero ID, nonzero reply route length, reserved kinds, bad lengths, truncated and nonzero padding, invalid route, invalid UTF-8, unknown kind, and exactly-at-limit and over-limit messages. No panic or unchecked length allocation.
 - [x] Document the envelope comparison and chosen layout in this spec. Any incompatible layout change after preview needs a new version.

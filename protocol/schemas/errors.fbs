@@ -1,0 +1,7 @@
+table RpcError {
+  code:ushort;
+  message:string;
+  details:[ubyte];
+  retry_after_ms:uint;
+}
+root_type RpcError;

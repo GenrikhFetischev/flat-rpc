@@ -1,0 +1,28 @@
+{
+  "truncateHeaderTo": [0, 1, 2, 3, 4, 5, 6, 7],
+  "invalid": [
+    { "case": "unsupported version", "base": "get", "offset": 0, "hex": "02" },
+    { "case": "reserved event", "base": "get", "offset": 1, "hex": "04" },
+    { "case": "reserved cancel", "base": "get", "offset": 1, "hex": "05" },
+    { "case": "reserved stream item", "base": "get", "offset": 1, "hex": "06" },
+    { "case": "reserved stream end", "base": "get", "offset": 1, "hex": "07" },
+    { "case": "unknown kind", "base": "get", "offset": 1, "hex": "ff" },
+    { "case": "zero ID", "base": "get", "offset": 4, "hex": "00000000" },
+    { "case": "missing route", "base": "get", "offset": 2, "hex": "0000" },
+    { "case": "route length 256", "base": "get", "offset": 2, "hex": "0001" },
+    { "case": "truncated route", "base": "get", "keep": 22 },
+    { "case": "truncated padding", "base": "get", "keep": 23 },
+    { "case": "nonzero padding", "base": "get", "offset": 23, "hex": "01" },
+    { "case": "invalid route segment", "base": "get", "offset": 8, "hex": "31" },
+    { "case": "non-ASCII route", "base": "get", "offset": 8, "hex": "c3a9" },
+    { "case": "route on success", "base": "note", "offset": 2, "hex": "0100" },
+    { "case": "route on error", "base": "error", "offset": 2, "hex": "0100" },
+    { "case": "invalid UTF-8 message", "base": "error", "offset": 80, "hex": "ff" },
+    { "case": "truncated error table", "base": "error", "keep": 12 }
+  ],
+  "boundaries": [
+    { "field": "message", "limit": 4096, "sizes": [4096, 4097] },
+    { "field": "details", "limit": 65536, "sizes": [65536, 65537] },
+    { "field": "frame", "limit": 1048576, "sizes": [1048576, 1048577] }
+  ]
+}

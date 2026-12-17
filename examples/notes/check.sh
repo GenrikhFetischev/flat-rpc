@@ -14,6 +14,7 @@ mkdir -p "$out"
 "$flatc" -b --schema -o "$out" "$dir/schema.fbs"
 "$flatc" --rust --ts --gen-object-api -o "$out" "$dir/schema.fbs"
 "$flatc" --ts -o "$out" "$dir/comparison.fbs"
+"$flatc" --rust --ts --gen-object-api -o "$out" protocol/schemas/errors.fbs
 for target in server:rust:rs client:ts:ts; do
   lang=${target#*:}
   file="$out/rpc.${target##*:}"
@@ -24,7 +25,8 @@ for target in server:rust:rs client:ts:ts; do
 done
 cd "$dir"
 npm ci --ignore-scripts --no-audit --no-fund
-node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts generated/comparison.ts
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts generated/comparison.ts generated/errors.ts
 cargo build --locked
+cargo test --locked --test frames
 node test.mjs
 node compare.mjs
