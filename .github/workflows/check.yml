@@ -17,3 +17,12 @@ jobs:
       - run: FLATC=./flatc sh examples/notes/check.sh
       - name: Check Rust wire fixtures
         run: FLATC="$PWD/flatc" cargo test --locked -p flat-rpc-core
+  typescript:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts
+      - run: npm test

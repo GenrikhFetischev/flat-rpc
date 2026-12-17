@@ -1,0 +1,6 @@
+{
+  "name": "flat-rpc-workspace",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": { "test": "npm test --workspaces" }
+}
