@@ -1,0 +1,100 @@
+name: Publish registry packages
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: registry-release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'GenrikhFetischev/flat-rpc'
+    runs-on: ubuntu-24.04
+    outputs:
+      channel: ${{ steps.version.outputs.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - id: version
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          channel=$(node scripts/release.mjs)
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+  checks:
+    needs: validate
+    uses: ./.github/workflows/check.yml
+  crates:
+    needs: [validate, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: registry-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require both registries to be configured
+        env:
+          RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CRATES_FIRST_RELEASE != '' }}
+          NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_FIRST_RELEASE != '' }}
+        run: test "$RUST_READY" = true && test "$NPM_READY" = true
+      - id: auth
+        if: vars.CRATES_TRUSTED == 'true'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+      - name: Publish Rust workspace in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ vars.CRATES_TRUSTED == 'true' && steps.auth.outputs.token || secrets.CRATES_FIRST_RELEASE }}
+        run: |
+          test -n "$CARGO_REGISTRY_TOKEN"
+          cargo publish --locked --workspace
+  npm:
+    needs: [validate, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: registry-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm pack --workspace flat-rpc
+      - name: Require both registries to be configured
+        env:
+          RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CRATES_FIRST_RELEASE != '' }}
+          NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_FIRST_RELEASE != '' }}
+        run: test "$RUST_READY" = true && test "$NPM_READY" = true
+      - name: Publish npm tarball
+        env:
+          CHANNEL: ${{ needs.validate.outputs.channel }}
+          TRUSTED: ${{ vars.NPM_TRUSTED }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_FIRST_RELEASE }}
+        run: |
+          if [ "$TRUSTED" = true ]; then
+            unset NODE_AUTH_TOKEN
+          else
+            test -n "$NODE_AUTH_TOKEN"
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/registry.npmrc"
+            echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          fi
+          npm publish ./flat-rpc-*.tgz --ignore-scripts --access public --provenance --tag "$CHANNEL"

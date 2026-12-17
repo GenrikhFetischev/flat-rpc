@@ -1,6 +1,6 @@
 # Distribution review
 
-Reviewed 2026-12-17 for [E1](https://github.com/GenrikhFetischev/flat-rpc/issues/28). **Publication remains blocked.** Registry account setup and proof of control are deferred by the maintainer. The Cargo manifests have `publish = false` and the npm workspace and runtime are private.
+Reviewed 2026-12-17 for [E1](https://github.com/GenrikhFetischev/flat-rpc/issues/28). The package manifests are prepared for publication. [GitHub Release setup](publishing.md) requires registry credentials or configured trust and maintainer approval. Local publish commands bypass GitHub protections.
 
 ## Names and responsibility
 
@@ -13,7 +13,7 @@ Genrikh Fetischev is the designated release owner. The intended account is `Genr
 
 These are public lookup results only. Registry policy, similar names and intervening registrations can still prevent publication. Recheck using the [crates.io API](https://crates.io/api/v1/crates/flat-rpc) and [npm registry](https://registry.npmjs.org/flat-rpc) immediately before release. Review the [Cargo publishing guide](https://doc.rust-lang.org/cargo/reference/publishing.html) and [npm naming guidelines](https://docs.npmjs.com/package-name-guidelines/).
 
-The root Cargo package currently uses `flat-rpc` for the CLI. The [distribution design](specs/06-distribution.md) assigns that name to the application runtime and `flat-rpc-cli` to the CLI. Resolve that split during packaging and retain the `flat-rpc` executable name. No names have been reserved.
+The Rust runtime uses `flat-rpc`. The root package is `flat-rpc-cli` and installs the `flat-rpc` executable. No names have been reserved.
 
 ## License and notice review
 

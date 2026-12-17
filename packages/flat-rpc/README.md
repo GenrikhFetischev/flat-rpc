@@ -1,9 +1,11 @@
-# TypeScript wire codec
+# flat-rpc TypeScript client
+
+Generated bindings also require `flatbuffers@25.9.23`. The `npx flat-rpc` command delegates to the separately installed Rust CLI at `$CARGO_HOME/bin/flat-rpc` or `~/.cargo/bin/flat-rpc`. Set `FLAT_RPC_CLI` to override the executable.
 
 From the repository root, run `npm ci --ignore-scripts` and `npm test`. The workspace builds a browser-compatible module without runtime dependencies.
 
 ```ts
-import { encode, decode } from "./dist/wire.js";
+import { encode, decode } from "flat-rpc/wire";
 
 const bytes = encode({ id: 1, kind: "request", route: "notes.Notes.Get", body: payload });
 const frame = decode(bytes);
@@ -27,7 +29,7 @@ The raw call function accepts an optional third argument with signal and timeout
 
 ## Browser WebSocket
 
-Use `const connection = await connectWebSocket(url, options)` from src/websocket.ts to open one browser WebSocket and pass `connection.call` to a generated service factory. Close it with `connection.close()`. Frame size checks run after browser delivery. Only use trusted servers until generated success payload verification is implemented.
+Use `const connection = await connectWebSocket(url, options)` from `flat-rpc/websocket` to open one browser WebSocket and pass `connection.call` to a generated service factory. Close it with `connection.close()`. Frame size checks run after browser delivery. Generated clients verify incoming success payloads before unpacking.
 
 Reconnection is off by default. To recover after an established socket drops, keep the same client and observe its state.
 

@@ -68,7 +68,7 @@ fn rejects_malformed_corpus() {
 
 #[allow(dead_code, unused_imports)]
 mod errors {
-    include!(concat!(env!("OUT_DIR"), "/errors_generated.rs"));
+    include!("../src/errors_generated.rs");
 }
 
 #[test]

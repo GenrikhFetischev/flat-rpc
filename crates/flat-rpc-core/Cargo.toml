@@ -2,7 +2,10 @@
 name = "flat-rpc-core"
 version = "0.1.0"
 edition = "2021"
-publish = false
+description = "Binary framing for flat-rpc"
+repository = "https://github.com/GenrikhFetischev/flat-rpc"
+publish = ["crates-io"]
+include = ["/src/**", "/LICENSE-*", "/README.md"]
 license = "MIT OR Apache-2.0"
 
 [dependencies]

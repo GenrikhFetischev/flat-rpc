@@ -1,5 +1,5 @@
 name: Check
-on: [push, pull_request]
+on: [push, pull_request, workflow_call]
 jobs:
   notes:
     timeout-minutes: 10
@@ -11,7 +11,7 @@ jobs:
           node-version-file: .node-version
       - name: Verify cold install and offline cache reuse
         run: |
-          cargo build --locked -p flat-rpc
+          cargo build --locked -p flat-rpc-cli
           cache="$RUNNER_TEMP/flat-rpc"
           mkdir -p "$RUNNER_TEMP/tools"
           ln -s "$(command -v curl)" "$RUNNER_TEMP/tools/curl"
@@ -42,3 +42,17 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: node --test scripts/*.test.mjs
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts
+      - run: cargo build --locked -p flat-rpc-cli
+      - run: target/debug/flat-rpc flatc
+      - run: sh scripts/rehearse.sh
+      - run: cargo publish --locked --workspace --dry-run
+      - run: npm publish --workspace flat-rpc --access public --dry-run
