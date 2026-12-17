@@ -19,6 +19,27 @@ const note = await notes.get({ key: "hello" });
 
 The [test adapter](examples/notes/test.mjs) passes the route as a process argument and the payload over stdin. The [handler](examples/notes/src/main.rs) returns bytes on stdout. Each call starts a process. This demonstrates serialization and routing only. Use trusted responses until response validation is implemented.
 
+## Run the browser integration
+
+```sh
+sh examples/notes/check.sh --browser
+```
+
+This runs the fast checks, installs the pinned Chromium headless shell if needed, and launches two isolated clients against a loopback Rust WebSocket listener. Set BROWSER_CHANNEL=chrome to use installed Chrome. The test shuts down both listeners and the browser on completion.
+
+```ts
+const connection = await connectWebSocket(url);
+const notes = createNotesClient(connection.call);
+try {
+  const key = { key: "hello" };
+  const [note, status] = await Promise.all([notes.get(key), notes.exists(key)]);
+} finally {
+  connection.close();
+}
+```
+
+The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Application response verification, host authentication, TLS and reconnect policy are outside this example.
+
 ## Generate adapters
 
 From examples/notes with the CLI built, run

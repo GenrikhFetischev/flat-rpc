@@ -4,11 +4,11 @@ Provide one command that regenerates code, builds the demo, starts a loopback Ru
 
 ## Browser acceptance
 
-- [ ] Execute the [release scenario](README.md#release-scenario) in Chromium. Assert socket count, request route, call ID and completion order. Use a server barrier to force ordering.
-- [ ] Abort one call, deliver its late response and prove a new call succeeds. Disconnect during two pending calls. Both reject and no messages are replayed.
+- [x] Execute the [release scenario](README.md#release-scenario) in Chromium. Assert socket count, request route, call ID and completion order. Use a server barrier to force ordering.
+- [x] Abort one call, deliver its late response and prove a new call succeeds. Disconnect during two pending calls. Both reject and no messages are replayed.
 - [ ] Enable reconnection and lose a reply after a write commits. Confirm the write executes once, calls during backoff fail immediately and the next connection starts fresh.
-- [ ] Inject malformed and oversized frames and verify the connection policy. A second client remains usable.
-- [ ] Add the command to CI with a bounded timeout. Collect failure traces with request IDs and routes, excluding payloads.
+- [x] Inject malformed and oversized frames and verify the connection policy. A second client remains usable.
+- [x] Add the command to CI with a bounded timeout. Collect failure traces with request IDs and routes, excluding payloads.
 
 ## Preview gate
 

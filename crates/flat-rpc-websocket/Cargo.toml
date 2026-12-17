@@ -1,0 +1,12 @@
+[package]
+name = "flat-rpc-websocket"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+flat-rpc-server = { path = "../flat-rpc-server" }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+tokio = { version = "1", features = ["io-util"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

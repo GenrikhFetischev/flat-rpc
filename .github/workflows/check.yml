@@ -2,6 +2,7 @@ name: Check
 on: [push, pull_request]
 jobs:
   notes:
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -14,7 +15,7 @@ jobs:
           echo '97dc397fd2ea57241a2419030299b66dc880ba0016abe6070dce3754b6ac44f9  compiler.zip' | sha256sum -c -
           unzip compiler.zip flatc
           chmod +x flatc
-      - run: FLATC=./flatc sh examples/notes/check.sh
+      - run: FLATC=./flatc sh examples/notes/check.sh --browser
       - name: Check Rust wire fixtures
         run: FLATC="$PWD/flatc" cargo test --locked -p flat-rpc-core
   typescript:
