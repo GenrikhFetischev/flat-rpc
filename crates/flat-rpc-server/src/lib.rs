@@ -1,9 +1,11 @@
 //! Transport-independent unary server. Run one serve future per connection.
+mod router;
 use flat_rpc_core::{encode_error, Frame, Kind, DEFAULT_LIMIT};
 use futures_util::{
     stream::{self, FuturesUnordered},
     FutureExt, StreamExt,
 };
+pub use router::*;
 use std::{cell::Cell, panic::AssertUnwindSafe, time::Duration};
 
 #[derive(Clone, Copy)]
@@ -66,9 +68,28 @@ fn reply(id: u32, result: Result<Vec<u8>, Failure>, limit: usize) -> Result<Vec<
 pub async fn serve(
     limits: Limits,
     read: impl AsyncFnMut() -> Option<Vec<u8>>,
-    mut write: impl AsyncFnMut(Vec<u8>) -> bool,
+    write: impl AsyncFnMut(Vec<u8>) -> bool,
     dispatch: impl AsyncFn(&str, &[u8]) -> Result<Vec<u8>, Failure>,
 ) -> Result<(), Closed> {
+    serve_context(
+        limits,
+        Extensions::default(),
+        read,
+        write,
+        async |ctx, data| dispatch(ctx.route(), data).await,
+    )
+    .await
+}
+
+/// Run a context-aware dispatcher with the same limits as `serve`.
+pub async fn serve_context(
+    limits: Limits,
+    connection: Extensions,
+    read: impl AsyncFnMut() -> Option<Vec<u8>>,
+    mut write: impl AsyncFnMut(Vec<u8>) -> bool,
+    dispatch: impl AsyncFn(CallContext, &[u8]) -> Result<Vec<u8>, Failure>,
+) -> Result<(), Closed> {
+    let connection = std::rc::Rc::new(connection);
     // Eight bytes is the minimum wire size. The byte budget also covers the
     // frame currently held by write(), until the transport accepts it.
     let capacity = (limits.max_queued_bytes / 8).clamp(1, tokio::sync::Semaphore::MAX_PERMITS);
@@ -119,8 +140,10 @@ pub async fn serve(
                 let start = bytes.len() - request.body.len();
                 let route = route.to_owned();
                 let deadline = tokio::time::Instant::now() + limits.timeout;
+                let ctx = CallContext::new(id, route, connection.clone(), deadline.into_std());
                 tasks.push(async move {
-                    let call = AssertUnwindSafe(async { dispatch(&route, &bytes[start..]).await }).catch_unwind();
+                    let work = ctx.cancellation().track(async { dispatch(ctx, &bytes[start..]).await });
+                    let call = AssertUnwindSafe(work).catch_unwind();
                     let result = match tokio::time::timeout_at(deadline, call).await {
                         Ok(Ok(response)) => response,
                         _ => Err(Failure::Internal),

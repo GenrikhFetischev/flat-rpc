@@ -23,4 +23,4 @@ Provide a server builder for service registration, configurable limits, middlewa
 
 Handlers take &self, a lightweight call context and typed input, returning a typed Result. The context exposes call ID, route, connection metadata, local execution deadline, local cancellation status and typed application extensions for identity and state. Authentication belongs to the host. A caller's local abort is invisible to the responder in v1.
 
-- [ ] Run one service through the builder and standalone router. Verify middleware can attach a typed identity, reject before dispatch and isolate concurrent call contexts.
+- [x] Run one service through the builder and standalone router. Verify middleware can attach a typed identity, reject before dispatch and isolate concurrent call contexts.

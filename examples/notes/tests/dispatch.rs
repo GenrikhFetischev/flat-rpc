@@ -23,7 +23,11 @@ struct Store {
 }
 
 impl Notes for Store {
-    async fn get(&self, key: NoteKeyT) -> Result<NoteT, RpcError> {
+    async fn get(
+        &self,
+        _: &flat_rpc_server::CallContext,
+        key: NoteKeyT,
+    ) -> Result<NoteT, RpcError> {
         self.calls.set(self.calls.get() + 1);
         self.started.notify_one();
         self.release.notified().await;
@@ -32,11 +36,15 @@ impl Notes for Store {
         Ok(note)
     }
 
-    async fn exists(&self, _: NoteKeyT) -> Result<NoteStatusT, RpcError> {
+    async fn exists(
+        &self,
+        _: &flat_rpc_server::CallContext,
+        _: NoteKeyT,
+    ) -> Result<NoteStatusT, RpcError> {
         self.calls.set(self.calls.get() + 1);
         assert!(!self.panic.replace(false), "private diagnostic");
         if self.reject.replace(false) {
-            return Err(RpcError::Application("access denied".into()));
+            return Err(RpcError::Application(1000, "access denied".into()));
         }
         let mut status = NoteStatusT::default();
         status.exists = true;
@@ -82,19 +90,15 @@ async fn run(
     let store = Store::default();
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(2);
     let (out, replies) = mpsc::channel::<Vec<u8>>(2);
-    let server = serve(
-        limits,
+    let app = flat_rpc_server::Server::builder()
+        .limits(limits)
+        .service(rpc::notes_service(&store))
+        .build()
+        .unwrap();
+    let server = app.serve(
+        Default::default(),
         async || rx.recv().await,
         async move |bytes| out.send(bytes).await.is_ok(),
-        async |route, body| {
-            rpc::dispatch_notes(&store, route, body)
-                .await
-                .map_err(|e| match e {
-                    RpcError::InvalidRequest => Failure::InvalidRequest,
-                    RpcError::UnknownMethod => Failure::UnknownMethod,
-                    RpcError::Application(msg) => Failure::Application(1000, msg),
-                })
-        },
     );
     let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(60), async {
         tokio::join!(server, client(&store, tx, replies))

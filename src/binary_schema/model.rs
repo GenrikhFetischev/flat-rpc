@@ -16,8 +16,9 @@ pub struct Field {
 }
 
 pub struct Service {
+    pub qualified_name: String,
     pub name: String,
-    pub dispatch: String,
+    pub constructor_stem: String,
     pub client: String,
     pub methods: Vec<Method>,
 }
@@ -182,7 +183,7 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
     for service in declarations {
         let full = service.name();
         let name = full.rsplit('.').next().unwrap();
-        let dispatch = name.to_case(Case::Snake);
+        let constructor_stem = name.to_case(Case::Snake);
         let client = name
             .strip_suffix("Service")
             .filter(|base| !base.is_empty())
@@ -201,7 +202,7 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
                 "duplicate client namespace {client}: {other} and {full}"
             ));
         }
-        if let Some(other) = names.insert(dispatch.clone(), full) {
+        if let Some(other) = names.insert(constructor_stem.clone(), full) {
             return Err(format!("duplicate generated service: {other} and {full}"));
         }
         let mut calls: Vec<_> = service
@@ -246,8 +247,9 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
             });
         }
         services.push(Service {
+            qualified_name: full.into(),
             name: name.into(),
-            dispatch,
+            constructor_stem,
             client,
             methods,
         });

@@ -3,8 +3,8 @@
 mod rpc;
 #[path = "../generated/schema_generated.rs"]
 mod schema;
-use flat_rpc_server::{Failure, Limits};
-use flat_rpc_websocket::{accept, ErrorResponse, Request, Response};
+use flat_rpc_server::{Extensions, Failure, Server, Service};
+use flat_rpc_websocket::{accept_server, ErrorResponse, Request, Response};
 use rpc::{Notes, RpcError};
 use schema::notes::{NoteKeyT, NoteStatusT, NoteT};
 use std::{cell::Cell, rc::Rc};
@@ -17,12 +17,16 @@ struct Store {
 }
 
 impl Notes for Store {
-    async fn get(&self, key: NoteKeyT) -> Result<NoteT, RpcError> {
+    async fn get(
+        &self,
+        _: &flat_rpc_server::CallContext,
+        key: NoteKeyT,
+    ) -> Result<NoteT, RpcError> {
         if !self.first_get_started.replace(true) {
             self.exists_finished.notified().await;
         }
         if key.key.as_deref() != Some("hello") {
-            return Err(RpcError::Application("missing note".into()));
+            return Err(RpcError::Application(1000, "missing note".into()));
         }
         let mut note = NoteT::default();
         note.key = key.key;
@@ -30,7 +34,11 @@ impl Notes for Store {
         Ok(note)
     }
 
-    async fn exists(&self, key: NoteKeyT) -> Result<NoteStatusT, RpcError> {
+    async fn exists(
+        &self,
+        _: &flat_rpc_server::CallContext,
+        key: NoteKeyT,
+    ) -> Result<NoteStatusT, RpcError> {
         let mut status = NoteStatusT::default();
         status.exists = key.key.as_deref() == Some("hello");
         self.exists_finished.notify_one();
@@ -48,7 +56,7 @@ async fn main() -> std::io::Result<()> {
         .run_until(async {
             let writes = Rc::new(Cell::new(0u32));
             loop {
-                let (stream, _) = listener.accept().await?;
+                let (stream, peer) = listener.accept().await?;
                 let origin = origin.clone();
                 let writes = writes.clone();
                 tokio::task::spawn_local(async move {
@@ -67,33 +75,33 @@ async fn main() -> std::io::Result<()> {
                         }
                     };
                     let committed = Notify::new();
-                    let session = accept(stream, policy, Limits::default(), async |route, data| {
-                        // Test-only counter routes reuse the NoteKey and Note payloads.
-                        if matches!(route, "test.Counter.Write" | "test.Counter.Read") {
-                            flatbuffers::root::<schema::notes::NoteKey>(data)
-                                .map_err(|_| Failure::InvalidRequest)?;
-                            if route == "test.Counter.Write" {
-                                writes.set(writes.get() + 1);
-                                committed.notify_one();
-                                return std::future::pending().await;
-                            }
-                            let mut result = NoteT::default();
-                            result.text = Some(writes.get().to_string());
-                            let mut builder = flatbuffers::FlatBufferBuilder::new();
-                            let offset = result.pack(&mut builder);
-                            builder.finish(offset, None);
-                            return Ok(builder.finished_data().to_vec());
+                    let counter = Service::new("test.Counter", async |ctx, data| {
+                        let route = ctx.route();
+                        if !matches!(route, "test.Counter.Write" | "test.Counter.Read") {
+                            return Err(Failure::UnknownMethod);
                         }
-                        rpc::dispatch_notes(&store, route, data)
-                            .await
-                            .map_err(|err| match err {
-                                RpcError::InvalidRequest => Failure::InvalidRequest,
-                                RpcError::UnknownMethod => Failure::UnknownMethod,
-                                RpcError::Application(message) => {
-                                    Failure::Application(1000, message)
-                                }
-                            })
+                        flatbuffers::root::<schema::notes::NoteKey>(data)
+                            .map_err(|_| Failure::InvalidRequest)?;
+                        if route == "test.Counter.Write" {
+                            writes.set(writes.get() + 1);
+                            committed.notify_one();
+                            return std::future::pending().await;
+                        }
+                        let mut result = NoteT::default();
+                        result.text = Some(writes.get().to_string());
+                        let mut builder = flatbuffers::FlatBufferBuilder::new();
+                        let offset = result.pack(&mut builder);
+                        builder.finish(offset, None);
+                        return Ok(builder.finished_data().to_vec());
                     });
+                    let server = Server::builder()
+                        .service(rpc::notes_service(&store))
+                        .service(counter)
+                        .build()
+                        .unwrap();
+                    let mut connection = Extensions::default();
+                    connection.insert(peer);
+                    let session = accept_server(stream, policy, &server, connection);
                     // Drop the socket after committing, before any reply can be sent.
                     tokio::select! {
                         _ = session => {},
