@@ -1,0 +1,10 @@
+// Comparison only. Both envelopes carry the exact same serialized body.
+table Envelope {
+  version:ubyte;
+  kind:ubyte;
+  call_id:uint;
+  route:string (required);
+  body:[ubyte] (required);
+}
+root_type Envelope;
+table Probe { samples:[double]; }

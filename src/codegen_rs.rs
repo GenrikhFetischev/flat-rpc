@@ -101,10 +101,6 @@ pub trait ToRsStatement {
   fn to_rs_string(&self, statements: &Statements) -> String;
 }
 
-pub trait ToTsString {
-  fn to_ts_string(&self, statements: &Statements) -> String;
-}
-
 pub trait GenerateIntoProtocolStructImpl {
   fn generate_into_protocol_struct_impl(&self) -> String;
 }
@@ -183,7 +179,7 @@ impl GenerateIntoOffsetImpl for TableDeclaration {
           imp.push("let mut offset_vec = vec![];".to_string());
 
           match statements.resolve_decl_by_name(value) {
-            DeclType::Struct(_) => {
+            DeclType::Struct => {
               imp.push((quote! {
                 for value in self.#field_name_ident {
                   offset_vec.push(#type_name::from(value));
@@ -198,7 +194,7 @@ impl GenerateIntoOffsetImpl for TableDeclaration {
                 }
               }).to_string())
             }
-            DeclType::Table(_) | DeclType::Union(_) => {
+            DeclType::Table | DeclType::Union(_) => {
               imp.push((quote! {
                 for value in self.#field_name_ident {
                   offset_vec.push(value.into_offset(builder));
@@ -206,7 +202,7 @@ impl GenerateIntoOffsetImpl for TableDeclaration {
               }).to_string())
             }
 
-            DeclType::Rpc(_) => {}
+            DeclType::Rpc => {}
             DeclType::Null => {}
           };
 
@@ -219,18 +215,18 @@ impl GenerateIntoOffsetImpl for TableDeclaration {
               unions.push(field_name.to_owned());
               field_offsets.push(field_name.to_string());
             }
-            DeclType::Struct(_) => {
+            DeclType::Struct => {
               imp.push(format!("let {field_name} = self.{field_name}.into();"));
               structs.push(field_name.to_owned());
             }
             DeclType::Enum(_) => {
               enums.push(field_name.to_owned());
             }
-            DeclType::Table(_) => {
+            DeclType::Table => {
               imp.push(format!("let {field_name}_offset = self.{field_name}.into_offset(builder);"));
               field_offsets.push(field_name.to_string());
             }
-            DeclType::Rpc(_) => {}
+            DeclType::Rpc => {}
             DeclType::Null => {}
           };
         }
@@ -353,10 +349,10 @@ impl ToRsStatement for TableDeclaration {
             DeclType::Enum(enum_decl) => {
               table_statement.push(format!("\tpub {}: {},", field_name, enum_decl.name));
             }
-            DeclType::Table(_) | DeclType::Struct(_) => {
+            DeclType::Table | DeclType::Struct => {
               table_statement.push(format!("\tpub {}: {},", field_name, field_type.to_rs_string(statements)))
             }
-            DeclType::Rpc(_) => {}
+            DeclType::Rpc => {}
             DeclType::Null => {}
           };
         }

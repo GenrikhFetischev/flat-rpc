@@ -1,5 +1,6 @@
 extern crate core;
 
+mod binary_schema;
 mod parser;
 mod ir;
 mod codegen_rs;
@@ -9,80 +10,68 @@ mod codegen_ts;
 use std::fs;
 use clap::Parser;
 
-use colored::Colorize;
+
 use crate::codegen_rs::generate_rust_server_side_code;
 use crate::codegen_ts::generate_ts_client_side_code;
 use crate::parser::parse_fbs_schema;
 use crate::typechecker::type_check;
 
 
-#[derive(clap::ArgEnum, Debug, Clone)]
+#[derive(clap::ValueEnum, Debug, Clone)]
 enum Side {
   Client,
   Server,
 }
 
-#[derive(clap::ArgEnum, Debug, Clone)]
+#[derive(clap::ValueEnum, Debug, Clone)]
 enum Lang {
   Rust,
   Ts,
 }
 
 #[derive(Parser, Debug)]
-#[clap(author, version, about)]
+#[command(author, version, about)]
 struct Args {
-  #[clap(short, long)]
+  #[arg(short, long)]
   input_file: String,
-  #[clap(short, long)]
+  #[arg(short, long)]
   output_file: Option<String>,
-  #[clap(short, long, arg_enum)]
+  #[arg(short, long, value_enum)]
   side: Side,
-  #[clap(short, long, arg_enum)]
+  #[arg(short, long, value_enum)]
   lang: Lang,
 }
 
 
 fn main() {
-  let Args { input_file, output_file, side, lang } = Args::parse();
-
-  let unparsed_file = match fs::read_to_string(&input_file) {
-    Ok(file) => file,
-    Err(e) => {
-      println!(
-        "{} {}",
-        "💔 Can't read prisma file in path:".yellow(),
-        input_file.cyan(),
-      );
-
-      panic!("{}", e)
-    }
-  };
-  let statements = parse_fbs_schema(&unparsed_file);
-
-
-  if let Some(errors) = type_check(&statements) {
-    panic!("{errors}");
+  if let Err(message) = run(Args::parse()) {
+    eprintln!("flat-rpc: {message}");
+    std::process::exit(1);
   }
+}
 
-  let generated_code = match (side, lang) {
-    (Side::Server, Lang::Rust) => {
-      generate_rust_server_side_code(&statements)
-    }
-    (Side::Client, Lang::Rust) => {
-      todo!("Generate code for clients in rust isn't ready");
-    }
-    (Side::Client, Lang::Ts) => {
-      generate_ts_client_side_code(&statements)
-    }
-    (Side::Server, Lang::Ts) => {
-      todo!("Actually, I don't have a plan to do so, at least right now");
-    }
+fn run(Args { input_file, output_file, side, lang }: Args) -> Result<(), String> {
+  let rust = match (side, lang) {
+    (Side::Server, Lang::Rust) => true,
+    (Side::Client, Lang::Ts) => false,
+    _ => return Err("supported targets are server/rust and client/ts".into()),
   };
-
-
+  let input = fs::read(&input_file).map_err(|e| format!("{input_file}: {e}"))?;
+  let generated_code = if input_file.ends_with(".bfbs") {
+    binary_schema::generate(&input, rust)?
+  } else {
+    let source = std::str::from_utf8(&input).map_err(|e| e.to_string())?;
+    let statements = parse_fbs_schema(source)?;
+    if let Some(errors) = type_check(&statements) {
+      return Err(errors);
+    }
+    if rust { generate_rust_server_side_code(&statements) }
+    else { generate_ts_client_side_code(&statements) }
+  };
   if let Some(path) = output_file {
-    fs::write(path, generated_code).expect("Can't write to output path");
+    fs::write(&path, generated_code).map_err(|e| format!("{path}: {e}"))?;
   } else {
     println!("{generated_code}");
   }
+  Ok(())
 }
