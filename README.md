@@ -48,9 +48,25 @@ try {
 }
 ```
 
-The generated `createClient` shares one call function and interceptor chain across all services. Methods accept plain objects and optional `signal` and `timeoutMs` settings. Omitted fields keep their schema defaults. Responses are plain objects copied with `structuredClone`. The safe API preserves the original error as `unknown` because a custom transport or interceptor may throw any value. Narrow it with `instanceof RpcError` for RPC details.
+The generated `createClient` shares one call function and interceptor chain across all services. Methods accept plain objects and optional `signal` and `timeoutMs` settings. Omitted fields keep their schema defaults. Generated readers return plain objects and copy byte vectors into independent arrays. The safe API preserves the original error as `unknown` because a custom transport or interceptor may throw any value. Narrow it with `instanceof RpcError` for RPC details.
 
 The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Application response verification, host authentication and TLS are outside this example.
+
+## Scalar and byte mappings
+
+The [scalar schema](tests/integration/scalars/schema.fbs) runs through a [generated TypeScript client](examples/notes/scalars.mjs) and [Rust echo handler](examples/notes/examples/scalars.rs) in the Notes checks.
+
+| FlatBuffers | TypeScript | Rust |
+| --- | --- | --- |
+| `long`, `ulong` | `bigint` | `i64`, `u64` |
+| 8-, 16- and 32-bit integers | `number` | Matching signed or unsigned integer |
+| `float`, `double` | `number` | `f32`, `f64` |
+| `bool` | `boolean` | `bool` |
+| Required string | `string` | `String` |
+| Required `[ubyte]` | `Uint8Array` | `Vec<u8>` |
+| Nullable strings, byte vectors and optional scalars | Value or `null` | `Option<T>` |
+
+Omitting a scalar uses the schema default. An omitted nullable field reads back as `null`. Empty strings and empty byte arrays remain distinct from null. The generated client rejects missing required fields and wrong input types with `TypeError` before sending. Fractional integers, integer overflow and non-finite floating point values reject with `RangeError`. Float values round to single precision on the wire. These checks cover outgoing inputs. Use trusted responses until incoming payload verification is complete.
 
 ## Rust services
 

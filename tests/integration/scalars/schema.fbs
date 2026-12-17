@@ -1,0 +1,25 @@
+namespace scalars;
+
+table Sample {
+  label:string (required);
+  comment:string;
+  enabled:bool = true;
+  small:byte;
+  octet:ubyte;
+  signed_short:short;
+  unsigned_short:ushort;
+  count:int = 7;
+  size:uint;
+  signed:long;
+  unsigned:ulong;
+  optional_count:int = null;
+  ratio:float;
+  precise:double;
+  data:[ubyte] (required);
+  optional_signed:long = null;
+  optional_flag:bool = null;
+  sequence:ulong = 9007199254740993;
+  extra:[ubyte];
+}
+
+rpc_service Echo { RoundTrip(Sample):Sample; }
