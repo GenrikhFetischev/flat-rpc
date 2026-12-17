@@ -36,7 +36,7 @@ node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist g
 wire=../../packages/flat-rpc/src
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/wire.ts"
 cargo build --locked --bins --example repack
-cargo test --locked --test frames
+cargo test --locked --test frames --test dispatch
 node test.mjs
 node compare.mjs
 node conformance.mjs

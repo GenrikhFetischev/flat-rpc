@@ -10,3 +10,5 @@ tokio = { version = "1", features = ["macros", "rt"] }
 
 [dev-dependencies]
 flat-rpc-core = { path = "../../crates/flat-rpc-core" }
+flat-rpc-server = { path = "../../crates/flat-rpc-server" }
+tokio = { version = "1", features = ["sync", "test-util"] }
