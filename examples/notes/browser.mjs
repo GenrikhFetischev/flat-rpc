@@ -12,7 +12,7 @@ test("two browser clients multiplex Notes calls independently", { timeout: 30000
     stdin: {
       contents: `
         export { connectWebSocket } from "../../packages/flat-rpc/src/websocket.ts";
-        export { createNotesClient } from "./generated/rpc.ts";
+        export { createClient, createNotesClient } from "./generated/rpc.ts";
         export { RpcError } from "../../packages/flat-rpc/src/client.ts";
       `,
       resolveDir: process.cwd(),
@@ -155,4 +155,36 @@ test("two browser clients multiplex Notes calls independently", { timeout: 30000
     { sent: [[1, "test.Counter.Write"]], received: [] },
     { sent: [[1, "test.Counter.Read"]], received: [1] },
   ]);
+
+  for (const useSafe of [false, true]) {
+    const start = traces[1].length;
+    const result = await pages[1].evaluate(async ({ addr, useSafe }) => {
+      const connection = await rpc.connectWebSocket("ws://" + addr);
+      const routes = [];
+      const client = rpc.createClient(connection.call, [next => (route, bytes, options) => {
+        routes.push(route);
+        return next(route, bytes, options);
+      }]);
+      const notes = useSafe ? client.safe.notes : client.notes;
+      async function run(promise) {
+        const outcome = useSafe ? await promise : await promise.then(
+          value => ({ ok: true, value }), error => ({ ok: false, error }));
+        if (outcome.ok) return outcome.value;
+        if (!(outcome.error instanceof rpc.RpcError)) throw outcome.error;
+        return outcome.error.code;
+      }
+      const key = {key: "hello"};
+      // The server holds the first Get until Exists, guaranteeing a timeout.
+      const timeout = await run(notes.get(key, {timeoutMs: 20}));
+      const exists = await run(notes.exists(key));
+      const missing = await run(notes.get({key: "absent"}));
+      const pending = run(notes.get(key));
+      connection.close();
+      return [timeout, exists, missing, await pending, routes];
+    }, { addr, useSafe });
+    const routes = ["notes.Notes.Get", "notes.Notes.Exists", "notes.Notes.Get", "notes.Notes.Get"];
+    assert.deepEqual(result, ["Timeout", {exists: true}, "Application", "Disconnected", routes]);
+    assert.deepEqual(traces[1].slice(start).map(socket => socket.sent),
+      [routes.map((route, i) => [i + 1, route])]);
+  }
 });

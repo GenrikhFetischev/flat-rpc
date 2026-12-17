@@ -1,0 +1,21 @@
+import { Builder, ByteBuffer } from "flatbuffers";
+
+export type CallOptions = { signal?: AbortSignal; timeoutMs?: number };
+export type Unary = (route: string, data: Uint8Array, options?: CallOptions) => Promise<Uint8Array>;
+export type Interceptor = (next: Unary) => Unary;
+export type Result<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+function intercept(call: Unary, interceptors: readonly Interceptor[]) {
+  return interceptors.reduceRight((next, wrap) => wrap(next), call);
+}
+
+function safe<I, O>(method: (request: I, options?: CallOptions) => Promise<O>) {
+  return async (request: I, options?: CallOptions): Promise<Result<O>> => {
+    try { return { ok: true, value: await method(request, options) }; }
+    catch (error) { return { ok: false, error }; }
+  };
+}
+
+type Plain<T> = T extends Uint8Array ? string :
+  T extends (infer Item)[] ? Plain<Item>[] :
+  T extends object ? { [K in keyof T as K extends "pack" ? never : K]: Plain<T[K]> } : T;

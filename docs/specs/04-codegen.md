@@ -21,7 +21,7 @@ Generate one TS factory and Rust trait per service. The TS client accepts call o
 
 ## Additional acceptance checks
 
-- [ ] Compile a consumer that uses ordinary nested objects without importing FlatBuffers or calling serialization helpers.
+- [x] Compile a consumer that uses ordinary nested objects without importing FlatBuffers or calling serialization helpers.
 - [ ] Verify explicit CLI paths and equivalent configuration produce identical output. Run --check against stale output and assert nonzero exit with no writes.
 - [ ] Compile a build.rs fixture with flat-rpc-build and compare the generated Rust bindings with CLI output.
 
