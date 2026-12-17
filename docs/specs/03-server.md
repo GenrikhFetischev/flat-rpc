@@ -8,12 +8,14 @@ Track the highest incoming request ID per connection independently of outgoing c
 
 Use configurable hard limits and reject excess work immediately. Default to 64 active handlers and 4 MiB of queued outbound frames per connection. Return Overloaded when no handler slot is available. If even an error cannot be queued, close the connection. Bound handler lifetime with a configurable 30-second default. On expiry drop the handler future and send Internal with a generic message. Dropping a future cannot undo effects. On disconnect release connection-owned tasks and buffers.
 
+The writer budget includes the frame currently being written. If a completed result cannot fit, attempt a generic Internal reply because the handler may already have committed a change. Reserve Overloaded for work rejected before dispatch.
+
 ## Acceptance
 
-- [ ] Block Get with a test barrier. Exists completes first on the same connection. No timing sleeps.
-- [ ] Invalid bytes never reach a handler. Unknown routes, application errors and overload leave the next valid call usable.
-- [ ] Reject replayed IDs. Two connections using ID 1 both work. Simulate a stalled writer and verify the byte cap and cleanup.
-- [ ] Isolate handler failures and avoid returning internal diagnostics. Verify a failed handler cannot terminate the listener.
+- [x] Block Get with a test barrier. Exists completes first on the same connection. No timing sleeps.
+- [x] Invalid bytes never reach a handler. Unknown routes, application errors and overload leave the next valid call usable.
+- [x] Reject replayed IDs. Two connections using ID 1 both work. Simulate a stalled writer and verify the byte cap and cleanup.
+- [x] Isolate handler failures and avoid returning internal diagnostics. Verify a failed handler cannot terminate the listener.
 
 ## Integration surface
 

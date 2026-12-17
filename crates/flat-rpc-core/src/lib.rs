@@ -114,3 +114,32 @@ impl<'a> Frame<'a> {
         Ok(bytes)
     }
 }
+
+/// Encode a v1 error with a caller-visible message.
+pub fn encode_error(
+    id: u32,
+    code: u16,
+    message: &str,
+    limit: usize,
+) -> Result<Vec<u8>, InvalidFrame> {
+    if message.len() > 4096 {
+        return Err(InvalidFrame::ErrorBody);
+    }
+    let mut builder = flatbuffers::FlatBufferBuilder::new();
+    let message = builder.create_string(message);
+    let error = errors::RpcError::create(
+        &mut builder,
+        &errors::RpcErrorArgs {
+            code,
+            message: Some(message),
+            ..Default::default()
+        },
+    );
+    builder.finish(error, None);
+    Frame {
+        id,
+        kind: Kind::Error,
+        body: builder.finished_data(),
+    }
+    .encode(limit)
+}

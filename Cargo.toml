@@ -15,6 +15,6 @@ quote = "1.0.47"
 flatbuffers-reflection = "=0.1.0"
 
 [workspace]
-members = ["crates/flat-rpc-core"]
+members = ["crates/flat-rpc-core", "crates/flat-rpc-server"]
 exclude = ["examples/notes"]
 resolver = "2"
