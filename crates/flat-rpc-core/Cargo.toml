@@ -1,0 +1,12 @@
+[package]
+name = "flat-rpc-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+flatbuffers = "=26.12.11"
+
+[dev-dependencies]
+serde_json = "1"
