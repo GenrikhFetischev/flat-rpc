@@ -1,0 +1,8 @@
+[schemas]
+entry = "schema.fbs"
+
+[rust]
+output = "generated/rpc.rs"
+
+[typescript]
+output = "generated/rpc.ts"

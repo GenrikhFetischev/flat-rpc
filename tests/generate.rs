@@ -1,0 +1,202 @@
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+
+fn generate(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
+        .current_dir(dir)
+        .arg("generate")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn ok(output: Output) {
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn cli_config_and_read_only_check_agree() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("flat-rpc.toml"),
+        r#"
+[schemas]
+entry = "schema.fbs"
+[rust]
+output = "configured/rpc.rs"
+[typescript]
+output = "configured/rpc.ts"
+"#,
+    )
+    .unwrap();
+    ok(generate(
+        dir,
+        &[
+            "schema.fbs",
+            "--rust",
+            "explicit/rpc.rs",
+            "--ts",
+            "explicit/rpc.ts",
+            "--offline",
+        ],
+    ));
+    ok(generate(dir, &[]));
+    for name in [
+        "rpc.rs",
+        "rpc.ts",
+        "schema_generated.rs",
+        "schema.ts",
+        "notes/note.ts",
+    ] {
+        assert_eq!(
+            fs::read(dir.join("explicit").join(name)).unwrap(),
+            fs::read(dir.join("configured").join(name)).unwrap(),
+            "{name}"
+        );
+    }
+    ok(generate(dir, &["--check"]));
+    let stale = dir.join("configured/rpc.rs");
+    let missing = dir.join("configured/notes/note.ts");
+    fs::write(&stale, "manual edit").unwrap();
+    fs::remove_file(&missing).unwrap();
+    let result = generate(dir, &["--check"]);
+    assert!(!result.status.success());
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        error.contains("rpc.rs") && error.contains("note.ts"),
+        "{error}"
+    );
+    assert_eq!(fs::read_to_string(stale).unwrap(), "manual edit");
+    assert!(!missing.exists());
+}
+
+#[test]
+fn build_dependencies_include_imported_schemas() {
+    let dir = tempfile::tempdir().unwrap();
+    let schema = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/services/notes.fbs");
+    let inputs = flat_rpc_compiler::Generation {
+        schema: schema.clone(),
+        rust: Some(dir.path().join("rpc.rs")),
+        offline: true,
+        ..Default::default()
+    }
+    .generate()
+    .unwrap();
+    assert_eq!(inputs, [schema.with_file_name("keys.fbs"), schema]);
+}
+
+#[test]
+fn bfbs_only_needs_pre_generated_payloads_and_no_compiler() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let schema = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/notes/schema.fbs");
+    let flatc = flat_rpc_compiler::resolve(None, None, true).unwrap();
+    ok(Command::new(flatc)
+        .args(["-b", "--schema", "--bfbs-builtins", "-o"])
+        .arg(dir)
+        .arg(&schema)
+        .output()
+        .unwrap());
+    ok(generate(
+        dir,
+        &[
+            schema.to_str().unwrap(),
+            "--rust",
+            "source",
+            "--ts",
+            "source",
+        ],
+    ));
+    ok(generate(
+        dir,
+        &[
+            "schema.bfbs",
+            "--flatc",
+            "missing",
+            "--rust",
+            "binary",
+            "--ts",
+            "binary",
+        ],
+    ));
+    for name in ["rpc.rs", "rpc.ts"] {
+        assert_eq!(
+            fs::read(dir.join("source").join(name)).unwrap(),
+            fs::read(dir.join("binary").join(name)).unwrap()
+        );
+    }
+}
+
+#[test]
+fn adapter_collision_cannot_partially_replace_bindings() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    let result = generate(
+        dir.path(),
+        &["schema.fbs", "--rust", "out", "--ts", "out/schema.ts"],
+    );
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("conflicts"));
+    assert!(!dir.path().join("out").exists());
+}
+
+#[test]
+fn check_does_not_create_output_or_cache_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
+        .current_dir(dir.path())
+        .env_remove("FLATC")
+        .env_remove("CARGO_NET_OFFLINE")
+        .env("PATH", dir.path())
+        .args([
+            "generate",
+            "schema.fbs",
+            "--rust",
+            "out",
+            "--check",
+            "--cache-dir",
+            "cache",
+        ])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(!dir.path().join("out").exists());
+    assert!(!dir.path().join("cache").exists());
+}
+
+#[test]
+fn directory_output_preserves_flatc_rpc_barrel() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("rpc.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    ok(generate(dir.path(), &["rpc.fbs", "--ts", "out"]));
+    assert!(dir.path().join("out/rpc.ts").is_file());
+    assert!(fs::read_to_string(dir.path().join("out/rpc-client.ts"))
+        .unwrap()
+        .contains("createClient"));
+}

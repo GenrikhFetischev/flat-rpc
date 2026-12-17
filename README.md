@@ -72,17 +72,51 @@ If no compatible compiler is available, the resolver checks its per-user cache a
 
 Use a cache directory only you can modify. Defaults are the flat-rpc directory under XDG_CACHE_HOME (or ~/.cache), ~/Library/Caches on macOS, or LOCALAPPDATA on Windows. Set `CARGO_NET_OFFLINE=true` or pass `--offline` to prevent compiler downloads. This setting covers compiler resolution only. Runtime crates never download tools.
 
-## Generate adapters
+## Generate bindings
 
-From examples/notes with the CLI built, run
+Build the CLI with `cargo build --locked -p flat-rpc`. From the repository root, generate the Notes payloads and RPC adapters, then verify the same files using the [example configuration](examples/notes/flat-rpc.toml).
 
 ```sh
-flatc -b --schema --bfbs-builtins -o generated schema.fbs
-flatc --gen-all --rust --ts --gen-object-api -o generated schema.fbs
-../../target/debug/flat-rpc -i generated/schema.bfbs -s server -l rust -o generated/rpc.rs
-../../target/debug/flat-rpc -i generated/schema.bfbs -s client -l ts -o generated/rpc.ts
+target/debug/flat-rpc generate examples/notes/schema.fbs \
+  --rust examples/notes/generated/rpc.rs \
+  --ts examples/notes/generated/rpc.ts
+target/debug/flat-rpc generate --config examples/notes/flat-rpc.toml --check
 ```
 
-Use lowercase namespaces for payload tables. For tables without a namespace, name the entry file schema.fbs. Use --gen-all for included types and --bfbs-builtins to preserve streaming attributes for validation. The generator cannot detect attributes stripped from prebuilt BFBS. Expose the Rust bindings under crate::schema. Direct .fbs input still selects the legacy union protocol. The two paths are wire-incompatible.
+Select one or both targets. An extensionless output is a directory and defaults to `rpc.rs` or `rpc.ts`. If flatc already generates `rpc.ts`, directory output uses `rpc-client.ts` for the adapter. Payload bindings go beside the adapter. Use a dedicated output directory. With no schema argument, `generate` reads `flat-rpc.toml` in the current directory. Paths inside the file resolve relative to the file.
+
+```toml
+[schemas]
+entry = "schema.fbs"
+[rust]
+output = "generated/rpc.rs"
+[typescript]
+output = "generated/rpc.ts"
+```
+
+For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. It checks files expected from the current schema only, so it cannot identify obsolete files left by removed tables. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.
+
+### Cargo build scripts
+
+Add `flat-rpc-build` as a build dependency as in the [Notes manifest](examples/notes/Cargo.toml). The [build script](examples/notes/build.rs) tracks included schemas and generates Rust into Cargo’s OUT_DIR. The [process example](examples/notes/src/main.rs) compiles those outputs directly.
+
+```rust
+// build.rs
+fn main() {
+    flat_rpc_build::generate("schema.fbs").expect("generate RPC bindings");
+}
+```
+
+```rust
+// src/main.rs
+mod schema { include!(concat!(env!("OUT_DIR"), "/schema_generated.rs")); }
+mod rpc { include!(concat!(env!("OUT_DIR"), "/rpc.rs")); }
+```
+
+The payload filename follows the schema stem. Keep Rust payload bindings under `crate::schema`. Use lowercase namespaces and name the entry file `schema.fbs` for tables without a namespace.
+
+### Precompiled and legacy schemas
+
+For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generated/rpc.rs --ts generated/rpc.ts` emits only the adapters and skips compiler discovery. Produce the BFBS with `flatc -b --schema --bfbs-builtins` so streaming attributes survive validation. Generate companion payloads with `--gen-all --gen-object-api`. The old `-i schema.fbs` interface still selects the wire-incompatible legacy union protocol.
 
 See the [research](docs/research.md) and [implementation roadmap](ROADMAP.md).

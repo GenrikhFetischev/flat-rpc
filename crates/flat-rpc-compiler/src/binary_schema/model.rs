@@ -3,6 +3,7 @@ use flatbuffers_reflection::reflection;
 use std::collections::BTreeMap;
 
 pub struct Model {
+    pub source_files: Vec<String>,
     pub services: Vec<Service>,
     pub inputs: BTreeMap<String, Vec<Field>>,
     pub imports: BTreeMap<String, usize>,
@@ -254,7 +255,14 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
             methods,
         });
     }
+    let source_files = schema
+        .fbs_files()
+        .into_iter()
+        .flat_map(|files| files.iter())
+        .filter_map(|file| file.filename().strip_prefix("//").map(str::to_owned))
+        .collect();
     Ok(Model {
+        source_files,
         services,
         imports,
         inputs,
