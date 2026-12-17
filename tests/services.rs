@@ -24,13 +24,17 @@ impl Fixture {
     }
 
     fn generate(&self, lang: &str) -> Result<String, String> {
-        let side = if lang == "rust" { "server" } else { "client" };
-        let file = self.0.join("adapter");
+        let (flag, name) = if lang == "rust" {
+            ("--rust", "rpc.rs")
+        } else {
+            ("--ts", "rpc.ts")
+        };
+        let file = self.0.join(name);
         fs::write(&file, "unchanged").unwrap();
         let result = Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
-            .args(["-s", side, "-l", lang, "-i"])
+            .arg("generate")
             .arg(self.0.join("schema.bfbs"))
-            .arg("-o")
+            .arg(flag)
             .arg(&file)
             .output()
             .unwrap();

@@ -189,8 +189,26 @@ mod rpc { include!(concat!(env!("OUT_DIR"), "/rpc.rs")); }
 
 The payload filename follows the schema stem. Keep Rust payload bindings under `crate::schema`. Use lowercase namespaces and name the entry file `schema.fbs` for tables without a namespace.
 
-### Precompiled and legacy schemas
+### Precompiled schemas
 
-For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generated/rpc.rs --ts generated/rpc.ts` emits only the adapters and skips compiler discovery. Produce the BFBS with `flatc -b --schema --bfbs-builtins` so streaming attributes survive validation. Generate companion payloads with `--gen-all --gen-object-api`. The old `-i schema.fbs` interface still selects the wire-incompatible legacy union protocol.
+For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generated/rpc.rs --ts generated/rpc.ts` emits only the adapters and skips compiler discovery. Produce the BFBS with `flatc -b --schema --bfbs-builtins` so streaming attributes survive validation. Generate companion payloads with `--gen-all --gen-object-api`.
+
+### Migrate from the handwritten compiler
+
+**Wire v1 is incompatible with the old root-union protocol.** A new client and an old server cannot share a session. If you already used the old flags with a BFBS file, you were using the reflection compiler. Change the command and verify your generated bindings.
+
+1. Keep the payload tables. Declare operations in `rpc_service` as in [Notes](examples/notes/schema.fbs). Give each operation a stable namespace, service and method name. Both `notes.Notes.Get` and `notes.Notes.Exists` accept `NoteKey`. The route selects the handler. Remove the old envelope and its union if nothing else consumes them. Ordinary payload unions are still supported.
+2. Replace `-i`, `-o`, `-s` and `-l` with the commands below. Generate into fresh directories to avoid importing stale files. Source input generates payloads and adapters. For precompiled input use the adapter-only command above.
+3. Implement the generated Rust trait and register its service. Bind the generated TypeScript client to the connection's call function. Remove manual union wrapping, request correlation and reply dispatch. See the [browser quickstart](examples/notes/QUICKSTART.md) and [Wire v1 reference](docs/specs/01-wire.md).
+4. Exercise both ends together. For a staged rollout, keep a separate legacy endpoint until old clients drain. Roll back both peers together if needed. There is no protocol negotiation or bridge.
+
+```sh
+cargo build --locked -p flat-rpc
+target/debug/flat-rpc generate examples/notes/schema.fbs --rust target/migration/rust --ts target/migration/ts
+target/debug/flat-rpc generate examples/notes/schema.fbs --rust target/migration/rust --ts target/migration/ts --check
+sh examples/notes/check.sh --browser
+```
+
+The [last revision with the handwritten compiler](https://github.com/GenrikhFetischev/flat-rpc/tree/6abf003c1ff0fee3a66850aafe20ca35debb5a4e) is available for recovery. From a clone containing that commit, extract it separately with `git archive --format=zip -o target/legacy-source.zip 6abf003c1ff0fee3a66850aafe20ca35debb5a4e` after creating the target directory. Keep your original schemas and deployed artifacts for rollback.
 
 See the [research](docs/research.md) and [implementation roadmap](ROADMAP.md).

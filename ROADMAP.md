@@ -8,9 +8,9 @@ The first audience is a team that owns both ends of a long-lived connection. The
 
 ## Implementation status
 
-[Research and version choices](docs/research.md) led to a change in sequence. We exercised the binary schema path before investing in the legacy generator. The [notes fixture](examples/notes) now compiles both targets and runs unary calls over process pipes. The [wire conformance test](examples/notes/conformance.mjs) exercises both codecs over stdin and stdout. The [browser test](examples/notes/browser.mjs) now runs two clients against the Rust listener over persistent WebSockets.
+[Research and version choices](docs/research.md) led to a change in sequence. Source schemas and precompiled BFBS now share one service model. See the [migration guide](README.md#migrate-from-the-handwritten-compiler). The [notes fixture](examples/notes) now compiles both targets and runs unary calls over process pipes. The [wire conformance test](examples/notes/conformance.mjs) exercises both codecs over stdin and stdout. The [browser test](examples/notes/browser.mjs) now runs two clients against the Rust listener over persistent WebSockets.
 
-The WebSocket client supports opt-in reconnection without replay. The browser test drops a committed write reply and checks the write count after recovery. The next phase covers generated service contracts and typed clients.
+The WebSocket client supports opt-in reconnection without replay. The browser test drops a committed write reply and reads the saved note after recovery. The [benchmark](examples/notes/perf/README.md) records load and format comparisons.
 
 ## The demo that drives the work
 
@@ -31,7 +31,7 @@ rpc_service Notes {
 
 Seed one note. A browser asks for both methods concurrently using the same key. The server deliberately replies in reverse order. Then the browser requests a missing note, handles a typed error, and successfully calls the server again.
 
-This tiny scenario catches three independent bugs that a ping example misses. Both methods share an input type, responses can arrive out of order, and a failed call must leave the connection usable. The schema above is a target. Only the legacy .fbs path requires a root envelope and payload union.
+This tiny scenario catches three independent bugs that a ping example misses. Both methods share an input type, responses can arrive out of order, and a failed call must leave the connection usable. The RPC schema needs no root envelope or routing union.
 
 **Success means** a new user can run the demo from a clean checkout with one documented command after installing listed prerequisites. Adding a third method requires only a schema edit, regeneration, and a handler. Nobody edits generated code or maintains a second list of payload variants.
 
@@ -39,14 +39,14 @@ This tiny scenario catches three independent bugs that a ping example misses. Bo
 
 - [x] Pin compiler and runtimes and compile both outputs in the notes fixture.
 - [x] Check repeated generation across processes on the BFBS path.
-- [x] Reject malformed BFBS, trailing legacy garbage, missing roots and ambiguous legacy methods without overwriting existing output.
-- [ ] Verify the workflow on a clean hosted runner. Limit legacy support to migration fixes until the [retirement checks](docs/specs/06-distribution.md#legacy-retirement) pass.
+- [x] Reject malformed BFBS, invalid source schemas and ambiguous generated names without overwriting existing output.
+- [x] Verify the workflow on a clean hosted runner and complete the [retirement checks](docs/specs/06-distribution.md#legacy-retirement).
 
 ## M1 · Decide what goes on the wire
 
 Use the working fixture as the baseline. Record the decisions, examples, and rejected options in [the wire spec](docs/specs/01-wire.md) before expanding either generator.
 
-- [ ] **Schema input.** Generate a binary schema with flatc and read it from Rust. Check services, method signatures, namespaces, includes, defaults, enums, vectors, and source diagnostics against fixtures. Use reflection for new features. Expand coverage before retiring the legacy path.
+- [x] **Schema input.** Generate a binary schema with flatc and read it from Rust. Check services, method signatures, namespaces, includes, defaults, enums, vectors, and source diagnostics against fixtures. Use reflection for new features.
 - [ ] **Message format.** Prototype a library-owned envelope carrying a FlatBuffer payload. Compare it with a generated union envelope for extra copies, validation, and schema evolution. Use one complete message per transport frame.
 - [x] **Method selection.** Route by fully qualified name in both generated targets.
 - [ ] **Correlation.** Start with a fully qualified service and method name, such as `notes.Notes.Get`. Keep the request ID independent and unique among live calls on a connection. Renaming a method is a breaking change. Never derive routing from input types or declaration order.

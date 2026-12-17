@@ -10,7 +10,7 @@ Generate one TS factory and Rust trait per service. The TS client accepts call o
 - [ ] Check route length, reserved identifiers, converted-name collisions, streaming metadata and unresolved imports. Reject unsupported cases with a declaration-specific diagnostic before touching output.
 - [ ] Cover both matching and distinct schema filename and namespace. Verify included types, nested tables, vectors, optional scalars, and 64-bit values individually. Publish a support table and reject unsupported shapes explicitly.
 - [x] Verify response bounds, offsets, strings and required fields before unpacking supported payloads. Malformed samples must reject with InvalidResponse. Include a structurally compatible wrong-table example to document what verification cannot detect.
-- [ ] Reordered declarations preserve route names. Check additive changes with flatc --conform and a separate route and signature comparison. Keep legacy .fbs input isolated.
+- [ ] Reordered declarations preserve route names. Check additive changes with flatc --conform and a separate route and signature comparison. Only flatc parses .fbs input.
 
 ## Public API commitments
 
