@@ -9,19 +9,27 @@ use schema::{notes::NoteT, shared::keys::NoteKeyT};
 struct Store;
 
 impl rpc::Archive for Store {
-    async fn get(&self, _: NoteKeyT) -> Result<NoteT, RpcError> {
+    async fn get(&self, _: &flat_rpc_server::CallContext, _: NoteKeyT) -> Result<NoteT, RpcError> {
         let mut note = NoteT::default();
         note.text = Some("archive".into());
         Ok(note)
     }
 }
 impl rpc::Notes for Store {
-    async fn get(&self, key: NoteKeyT) -> Result<NoteT, RpcError> {
+    async fn get(
+        &self,
+        _: &flat_rpc_server::CallContext,
+        key: NoteKeyT,
+    ) -> Result<NoteT, RpcError> {
         let mut note = NoteT::default();
         note.text = key.key;
         Ok(note)
     }
-    async fn preview(&self, key: NoteKeyT) -> Result<NoteKeyT, RpcError> {
+    async fn preview(
+        &self,
+        _: &flat_rpc_server::CallContext,
+        key: NoteKeyT,
+    ) -> Result<NoteKeyT, RpcError> {
         Ok(key)
     }
 }
@@ -33,10 +41,27 @@ async fn shared_keys_select_distinct_handlers() {
     let offset = key.pack(&mut builder);
     builder.finish(offset, None);
     let data = builder.finished_data();
-    let active = rpc::dispatch_notes(&Store, "notes.Notes.Get", data)
+    let server = flat_rpc_server::Server::builder()
+        .service(rpc::notes_service(&Store))
+        .service(rpc::archive_service(&Store))
+        .build()
+        .unwrap();
+    let ctx = |id, route: &str| {
+        flat_rpc_server::CallContext::new(
+            id,
+            route,
+            Default::default(),
+            std::time::Instant::now() + server.limits().timeout,
+        )
+    };
+    let active = server
+        .router()
+        .dispatch(ctx(1, "notes.Notes.Get"), data)
         .await
         .unwrap();
-    let archived = rpc::dispatch_archive(&Store, "notes.Archive.Get", data)
+    let archived = server
+        .router()
+        .dispatch(ctx(2, "notes.Archive.Get"), data)
         .await
         .unwrap();
     for (bytes, expected) in [(active, "active"), (archived, "archive")] {
@@ -48,7 +73,10 @@ async fn shared_keys_select_distinct_handlers() {
         );
     }
     assert!(matches!(
-        rpc::dispatch_archive(&Store, "notes.Notes.Get", data).await,
+        server
+            .router()
+            .dispatch(ctx(3, "notes.Archive.Other"), data)
+            .await,
         Err(RpcError::UnknownMethod)
     ));
 }

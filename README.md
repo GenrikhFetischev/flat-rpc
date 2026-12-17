@@ -52,6 +52,10 @@ The generated `createClient` shares one call function and interceptor chain acro
 
 The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Application response verification, host authentication and TLS are outside this example.
 
+## Rust services
+
+Generated Rust bindings require the `flat-rpc-server` crate alongside `flatbuffers`. Implement the generated trait with a borrowed `CallContext` and typed request. Register the handler with `Server::builder().service(rpc::notes_service(&store)).build()`. The [server guide](crates/flat-rpc-server/README.md) covers typed identity, deadlines and standalone routing. The Notes [process adapter](examples/notes/src/main.rs) and [WebSocket listener](examples/notes/examples/websocket.rs) use the same generated service API.
+
 ## Generate adapters
 
 From examples/notes with the CLI built, run
