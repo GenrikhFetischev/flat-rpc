@@ -2,7 +2,11 @@
 // accessor runs. Future fields are opaque until a reader understands them.
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
-export function verifyError(body: Uint8Array): void {
+export function verifyError(body: Uint8Array) {
+  let code = 0;
+  let retryAfterMs = 0;
+  let message: string | undefined;
+  let details: Uint8Array | undefined;
   const view = new DataView(body.buffer, body.byteOffset, body.length);
   const check = (ok: boolean) => {
     if (!ok) throw new RangeError("invalid frame: malformed RpcError");
@@ -22,7 +26,14 @@ export function verifyError(body: Uint8Array): void {
     if (!offset) continue;
     const width = index === 0 ? 2 : 4;
     check(offset >= 4 && offset % width === 0 && offset + width <= objectSize);
-    if (index === 0 || index === 3) continue;
+    if (index === 0) {
+      code = view.getUint16(table + offset, true);
+      continue;
+    }
+    if (index === 3) {
+      retryAfterMs = view.getUint32(table + offset, true);
+      continue;
+    }
 
     const field = table + offset;
     const vector = field + view.getUint32(field, true);
@@ -33,10 +44,13 @@ export function verifyError(body: Uint8Array): void {
     if (index === 1) {
       check(body[end] === 0);
       try {
-        utf8.decode(body.subarray(vector + 4, end));
+        message = utf8.decode(body.subarray(vector + 4, end));
       } catch {
         throw new RangeError("invalid frame: malformed UTF-8");
       }
+    } else {
+      details = body.subarray(vector + 4, end);
     }
   }
+  return { code, message, details, retryAfterMs };
 }

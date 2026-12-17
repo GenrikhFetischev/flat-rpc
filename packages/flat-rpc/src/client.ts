@@ -1,0 +1,124 @@
+import { verifyError } from "./error-body.js";
+import { decode, encode } from "./wire.js";
+
+export interface Transport {
+  send(bytes: Uint8Array): void | Promise<void>;
+  close(): void;
+  readonly bufferedAmount: number;
+}
+
+export type CallOptions = { signal?: AbortSignal; timeoutMs?: number };
+export type ConnectionOptions = {
+  timeoutMs?: number;
+  firstId?: number;
+  maxPending?: number;
+  maxBufferedBytes?: number;
+  maxFrameBytes?: number;
+};
+
+const remoteCodes = new Map<number, Code>([
+  [1, "UnknownMethod"], [2, "InvalidRequest"], [4, "Overloaded"], [5, "Internal"],
+] as const);
+
+type Code = "Disconnected" | "Protocol" | "IdExhausted" | "Capacity" | "Aborted"
+  | "Timeout" | "InvalidTimeout" | "InvalidRequest" | "Application"
+  | "UnknownMethod" | "Overloaded" | "Internal" | "RemoteUnknown";
+
+export class RpcError extends Error {
+  readonly name = "RpcError";
+  readonly remoteCode?: number;
+  readonly details?: Uint8Array;
+  readonly retryAfterMs?: number;
+
+  constructor(readonly code: Code, readonly outcomeUnknown = false,
+              remote?: ReturnType<typeof verifyError>) {
+    super(remote?.message ?? code);
+    this.remoteCode = remote?.code;
+    this.details = remote?.details;
+    this.retryAfterMs = remote?.retryAfterMs;
+  }
+}
+
+function remoteError(body: Uint8Array) {
+  const remote = verifyError(body);
+  const code = remote.code >= 1000 ? "Application" : remoteCodes.get(remote.code) ?? "RemoteUnknown";
+  return new RpcError(code, false, remote);
+}
+
+export function createConnection(transport: Transport, options: ConnectionOptions = {}) {
+  const { maxPending = 64, maxBufferedBytes = 4 << 20, maxFrameBytes = 1 << 20 } = options;
+  for (const limit of [maxPending, maxBufferedBytes, maxFrameBytes]) {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("invalid connection limit");
+  }
+  const first = options.firstId ?? 1;
+  if (!Number.isInteger(first) || first < 1 || first > 0xffffffff) throw new RangeError("invalid first ID");
+  let next = first;
+  let closed = false;
+  const pending = new Map<number, (result: Uint8Array | RpcError) => void>();
+
+  function terminate(code: "Protocol" | "Disconnected", closeTransport: boolean) {
+    if (closed) return;
+    closed = true;
+    for (const settle of pending.values()) settle(new RpcError(code, true));
+    if (closeTransport) transport.close();
+  }
+
+  function call(route: string, body: Uint8Array, { signal, timeoutMs = options.timeoutMs ?? 10000 }: CallOptions = {}) {
+    return new Promise<Uint8Array>((resolve, reject) => {
+      if (closed) throw new RpcError("Disconnected");
+      if (next > 0xffffffff) throw new RpcError("IdExhausted");
+      if (signal?.aborted) throw new RpcError("Aborted");
+      if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 0x7fffffff) {
+        throw new RpcError("InvalidTimeout");
+      }
+      if (pending.size >= maxPending) throw new RpcError("Capacity");
+      const id = next;
+      let bytes: Uint8Array;
+      try {
+        bytes = encode({ kind: "request", route, id, body }, maxFrameBytes);
+      } catch {
+        throw new RpcError("InvalidRequest");
+      }
+      if (transport.bufferedAmount + bytes.length > maxBufferedBytes) throw new RpcError("Capacity");
+      next++;
+      const abort = () => finish(new RpcError("Aborted", true));
+      const timer = setTimeout(() => finish(new RpcError("Timeout", true)), timeoutMs);
+      function finish(result: Uint8Array | RpcError) {
+        if (!pending.delete(id)) return;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+        if (result instanceof RpcError) reject(result);
+        else resolve(result);
+        if (!pending.size && next > 0xffffffff) terminate("Disconnected", true);
+      }
+      pending.set(id, finish);
+      signal?.addEventListener("abort", abort, { once: true });
+      const failed = () => finish(new RpcError("Disconnected", true));
+      try {
+        transport.send(bytes)?.catch(failed);
+      } catch {
+        failed();
+      }
+    });
+  }
+
+  function receive(bytes: Uint8Array) {
+    if (closed) return;
+    let frame;
+    try {
+      frame = decode(bytes, maxFrameBytes);
+    } catch {
+      return terminate("Protocol", true);
+    }
+    if (frame.kind === "request" || frame.id < first || frame.id >= next) {
+      return terminate("Protocol", true);
+    }
+    pending.get(frame.id)?.(frame.kind === "error" ? remoteError(frame.body) : frame.body);
+  }
+
+  return {
+    call, receive,
+    disconnected: () => terminate("Disconnected", false),
+    close: () => terminate("Disconnected", true),
+  };
+}

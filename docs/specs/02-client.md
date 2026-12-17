@@ -28,9 +28,9 @@ Calls that may have been sent have an unknown outcome if the connection drops be
 - [ ] Disconnect after a simulated write commits. Verify an unknown outcome, no replay, immediate rejection during backoff, and successful fresh calls. A stale reply for ID 1 cannot resolve ID 1 on the new connection.
 - [ ] With a controlled clock, verify default-off behavior, attempt limits, lifecycle events and explicit close during backoff.
 
-- [ ] A fake transport returns two same-route replies in reverse order and two different routes sharing a request type. Every caller receives its own value.
-- [ ] With a controlled clock, race abort, timeout, response, send failure and close. Verify exactly one settlement and zero retained timers, listeners and entries.
-- [ ] Start the counter near exhaustion. Test duplicate and late replies, an unknown future ID, and capacity recovery after completion.
+- [x] A fake transport returns two same-route replies in reverse order and two different routes sharing a request type. Every caller receives its own value.
+- [x] With a controlled clock, race abort, timeout, response, send failure and close. Verify exactly one settlement and zero retained timers, listeners and entries.
+- [x] Start the counter near exhaustion. Test duplicate and late replies, an unknown future ID, and capacity recovery after completion.
 
 ## Generated client surface
 
