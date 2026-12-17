@@ -10,7 +10,7 @@ Use stable Rust, Node 26.15.1 LTS (see .node-version) with npm, and [flatc 26.12
 sh examples/notes/check.sh
 ```
 
-The script generates bindings, installs locked example dependencies, runs CLI regression tests, checks strict TypeScript, builds Rust, and exercises binary requests and replies. Expect `Notes RPC round trips passed` followed by the [wire format comparison](docs/specs/01-wire.md).
+The script generates bindings, installs locked example dependencies, runs CLI regression tests, checks strict TypeScript, builds Rust, and exercises binary requests and replies. The [conformance test](examples/notes/conformance.mjs) sends fresh TypeScript frames to a [Rust peer](examples/notes/examples/repack.rs) that decodes and repacks each table. TypeScript checks both wire prefixes byte for byte and compares decoded fields independently of table layout. Expect `Wire v1 conformance passed` at the end.
 
 ```ts
 const notes = createNotesClient(call);
