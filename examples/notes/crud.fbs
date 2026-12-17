@@ -1,0 +1,11 @@
+namespace notebook;
+
+table Key { key:string (required); }
+table Note { key:string (required); text:string (required); }
+
+rpc_service Notebook {
+  Create(Note):Note;
+  Get(Key):Note;
+  Update(Note):Note;
+  Delete(Key):Note;
+}

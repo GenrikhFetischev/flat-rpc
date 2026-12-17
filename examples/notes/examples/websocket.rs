@@ -1,13 +1,22 @@
 //! Browser conformance listener. Each client gets a separate ordering barrier.
+#[path = "../generated/crud/crud_generated.rs"]
+mod crud;
+#[path = "../generated/crud/rpc.rs"]
+mod crud_rpc;
+#[path = "websocket/notebook.rs"]
+mod notebook;
+#[path = "../generated/schema_generated.rs"]
+mod original;
 #[path = "../generated/rpc.rs"]
 mod rpc;
-#[path = "../generated/schema_generated.rs"]
-mod schema;
-use flat_rpc_server::{Extensions, Failure, Server, Service};
+mod schema {
+    pub use crate::{crud::notebook, original::notes};
+}
+use flat_rpc_server::{Extensions, Server};
 use flat_rpc_websocket::{accept_server, ErrorResponse, Request, Response};
 use rpc::{Notes, RpcError};
 use schema::notes::{NoteKeyT, NoteStatusT, NoteT};
-use std::{cell::Cell, rc::Rc};
+use std::cell::Cell;
 use tokio::{net::TcpListener, sync::Notify, task::LocalSet};
 
 #[derive(Default)]
@@ -54,18 +63,30 @@ async fn main() -> std::io::Result<()> {
     println!("{addr}");
     LocalSet::new()
         .run_until(async {
-            let writes = Rc::new(Cell::new(0u32));
+            let shared = notebook::Book::default();
             loop {
                 let (stream, peer) = listener.accept().await?;
                 let origin = origin.clone();
-                let writes = writes.clone();
+                let book = notebook::Book {
+                    notes: shared.notes.clone(),
+                    ..Default::default()
+                };
                 tokio::task::spawn_local(async move {
                     let store = Store::default();
-                    let policy = move |request: &Request, response: Response| {
-                        if request
+                    let policy = |request: &Request, response: Response| {
+                        // Fixed fixture cookies stand in for host-validated sessions.
+                        let cookie = request
                             .headers()
-                            .get("origin")
-                            .is_some_and(|v| v == origin.as_str())
+                            .get("cookie")
+                            .and_then(|v| v.to_str().ok());
+                        book.writer.set(cookie == Some("demo=writer"));
+                        book.drop_reply
+                            .set(request.uri().path() == "/drop-create-reply");
+                        if matches!(cookie, Some("demo=writer" | "demo=reader"))
+                            && request
+                                .headers()
+                                .get("origin")
+                                .is_some_and(|v| v == origin.as_str())
                         {
                             Ok(response)
                         } else {
@@ -74,29 +95,10 @@ async fn main() -> std::io::Result<()> {
                             Err(denied)
                         }
                     };
-                    let committed = Notify::new();
-                    let counter = Service::new("test.Counter", async |ctx, data| {
-                        let route = ctx.route();
-                        if !matches!(route, "test.Counter.Write" | "test.Counter.Read") {
-                            return Err(Failure::UnknownMethod);
-                        }
-                        flatbuffers::root::<schema::notes::NoteKey>(data)
-                            .map_err(|_| Failure::InvalidRequest)?;
-                        if route == "test.Counter.Write" {
-                            writes.set(writes.get() + 1);
-                            committed.notify_one();
-                            return std::future::pending().await;
-                        }
-                        let mut result = NoteT::default();
-                        result.text = Some(writes.get().to_string());
-                        let mut builder = flatbuffers::FlatBufferBuilder::new();
-                        let offset = result.pack(&mut builder);
-                        builder.finish(offset, None);
-                        return Ok(builder.finished_data().to_vec());
-                    });
                     let server = Server::builder()
                         .service(rpc::notes_service(&store))
-                        .service(counter)
+                        .service(crud_rpc::notebook_service(&book))
+                        .layer(|ctx| book.authorize(ctx))
                         .build()
                         .unwrap();
                     let mut connection = Extensions::default();
@@ -105,7 +107,7 @@ async fn main() -> std::io::Result<()> {
                     // Drop the socket after committing, before any reply can be sent.
                     tokio::select! {
                         _ = session => {},
-                        _ = committed.notified() => {},
+                        _ = book.committed.notified() => {},
                     }
                 });
             }

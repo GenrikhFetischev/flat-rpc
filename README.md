@@ -2,6 +2,8 @@
 
 Generate a typed TypeScript client and async Rust handlers from FlatBuffers services. Experimental unary RPC. The [notes example](examples/notes/schema.fbs) routes two operations with the same request table by their fully qualified method names.
 
+Start with the [Notes CRUD quickstart](examples/notes/QUICKSTART.md) to run two browser sessions and add a method in a scratch schema.
+
 ## Run the example
 
 Use stable Rust, Node 26.15.1 LTS (see .node-version) with npm, and either a local flatc 26.12.11 or curl for the first compiler download. From the repository root run
@@ -17,7 +19,7 @@ const notes = createNotesClient(call);
 const note = await notes.get({ key: "hello" });
 ```
 
-The [test adapter](examples/notes/test.mjs) passes the route as a process argument and the payload over stdin. The [handler](examples/notes/src/main.rs) returns bytes on stdout. Each call starts a process. This demonstrates serialization and routing only. Use trusted responses until response validation is implemented.
+The [test adapter](examples/notes/test.mjs) passes the route as a process argument and the payload over stdin. The [handler](examples/notes/src/main.rs) returns bytes on stdout. Each call starts a process. This demonstrates serialization and routing only.
 
 ## Run the browser integration
 
@@ -50,7 +52,7 @@ try {
 
 The generated `createClient` shares one call function and interceptor chain across all services. Methods accept plain objects and optional `signal` and `timeoutMs` settings. Omitted fields keep their schema defaults. Generated readers return plain objects and copy byte vectors into independent arrays. The safe API preserves the original error as `unknown` because a custom transport or interceptor may throw any value. Narrow it with `instanceof RpcError` for RPC details.
 
-The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Host authentication and TLS are outside this example.
+The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Fixed demo cookies simulate writer and reader sessions. The host must provide real authentication and TLS.
 
 ## Scalar and byte mappings
 
