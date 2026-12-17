@@ -1,2 +1,3 @@
 namespace shared.keys;
-table NoteKey { key:string; }
+table Scope { label:string (required); level:int = 3; }
+table NoteKey { key:string; scope:Scope; }

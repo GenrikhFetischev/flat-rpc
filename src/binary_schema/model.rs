@@ -4,12 +4,21 @@ use std::collections::BTreeMap;
 
 pub struct Model {
     pub services: Vec<Service>,
+    pub inputs: BTreeMap<String, Vec<Field>>,
     pub imports: BTreeMap<String, usize>,
+}
+
+pub struct Field {
+    pub name: String,
+    pub required: bool,
+    pub nested: Option<String>,
+    pub vector: bool,
 }
 
 pub struct Service {
     pub name: String,
     pub dispatch: String,
+    pub client: String,
     pub methods: Vec<Method>,
 }
 
@@ -102,6 +111,57 @@ fn table(
     })
 }
 
+fn input(
+    obj: reflection::Object<'_>,
+    schema: reflection::Schema<'_>,
+    route: &str,
+    imports: &mut BTreeMap<String, usize>,
+    inputs: &mut BTreeMap<String, Vec<Field>>,
+) -> Result<Table, String> {
+    use reflection::BaseType;
+    let request = table(obj, route, imports)?;
+    if inputs.contains_key(&request.ts) {
+        return Ok(request);
+    }
+    // Register before descending so recursive tables share one converter.
+    inputs.insert(request.ts.clone(), Vec::new());
+    let mut fields = Vec::new();
+    let mut names = std::collections::BTreeSet::new();
+    for field in obj.fields().iter().filter(|f| !f.deprecated()) {
+        let ty = field.type_();
+        let vector = ty.base_type() == BaseType::Vector;
+        let kind = if vector { ty.element() } else { ty.base_type() };
+        let nested = if kind == BaseType::Obj {
+            let index = ty.index() as usize;
+            if index >= schema.objects().len() {
+                return Err(format!("unresolved table for {route}: {}", field.name()));
+            }
+            Some(input(schema.objects().get(index), schema, route, imports, inputs)?.ts)
+        } else {
+            None
+        };
+        let name = ts_segment(field.name()).to_case(Case::Camel);
+        if !ident(field.name()) || !ident(&name) || name == "pack" || !names.insert(name.clone()) {
+            return Err(format!("unsupported field for {route}: {}", field.name()));
+        }
+        fields.push((
+            field.id(),
+            Field {
+                name,
+                required: field.required(),
+                nested,
+                vector,
+            },
+        ));
+    }
+    fields.sort_by_key(|(id, _)| *id);
+    inputs.insert(
+        request.ts.clone(),
+        fields.into_iter().map(|(_, f)| f).collect(),
+    );
+    Ok(request)
+}
+
 pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
     if bytes.len() < 8 || !reflection::schema_buffer_has_identifier(bytes) {
         return Err("expected a BFBS file from flatc -b --schema".into());
@@ -115,6 +175,7 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
         .collect();
     declarations.sort_by_key(|s| s.name());
     let mut services = Vec::new();
+    let mut inputs = BTreeMap::new();
     let mut imports = BTreeMap::new();
     let mut names = BTreeMap::new();
     let mut clients = BTreeMap::new();
@@ -177,7 +238,7 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
                 }
             }
             methods.push(Method {
-                request: table(call.request(), &route, &mut imports)?,
+                request: input(call.request(), schema, &route, &mut imports, &mut inputs)?,
                 response: table(call.response(), &route, &mut imports)?,
                 route,
                 rust,
@@ -187,8 +248,13 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
         services.push(Service {
             name: name.into(),
             dispatch,
+            client,
             methods,
         });
     }
-    Ok(Model { services, imports })
+    Ok(Model {
+        services,
+        imports,
+        inputs,
+    })
 }

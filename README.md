@@ -29,14 +29,26 @@ This runs the fast checks, installs the pinned Chromium headless shell if needed
 
 ```ts
 const connection = await connectWebSocket(url);
-const notes = createNotesClient(connection.call);
+const client = createClient(connection.call, [
+  next => (route, bytes, options) => {
+    console.debug(route);
+    return next(route, bytes, options);
+  },
+]);
 try {
   const key = { key: "hello" };
-  const [note, status] = await Promise.all([notes.get(key), notes.exists(key)]);
+  const [note, status] = await Promise.all([
+    client.notes.get(key, { timeoutMs: 2000 }),
+    client.safe.notes.exists(key),
+  ]);
+  if (status.ok) console.log(note.text, status.value.exists);
+  else console.error(status.error);
 } finally {
   connection.close();
 }
 ```
+
+The generated `createClient` shares one call function and interceptor chain across all services. Methods accept plain objects and optional `signal` and `timeoutMs` settings. Omitted fields keep their schema defaults. Responses are plain objects copied with `structuredClone`. The safe API preserves the original error as `unknown` because a custom transport or interceptor may throw any value. Narrow it with `instanceof RpcError` for RPC details.
 
 The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Application response verification, host authentication and TLS are outside this example.
 

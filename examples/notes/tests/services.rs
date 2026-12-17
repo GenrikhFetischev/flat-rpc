@@ -21,8 +21,8 @@ impl rpc::Notes for Store {
         note.text = key.key;
         Ok(note)
     }
-    async fn preview(&self, key: NoteKeyT) -> Result<NoteT, RpcError> {
-        self.get(key).await
+    async fn preview(&self, key: NoteKeyT) -> Result<NoteKeyT, RpcError> {
+        Ok(key)
     }
 }
 #[tokio::test]

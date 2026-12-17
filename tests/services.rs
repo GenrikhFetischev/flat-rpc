@@ -62,7 +62,7 @@ fn shared_input_and_reordered_services_preserve_routes() {
         table Note { text:string; }
         rpc_service Archive { Get(shared.keys.NoteKey):Note; }
         rpc_service Notes {
-          Preview(shared.keys.NoteKey):Note;
+          Preview(shared.keys.NoteKey):shared.keys.NoteKey;
           Get(shared.keys.NoteKey):Note;
         }"#,
     );

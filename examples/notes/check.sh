@@ -38,8 +38,9 @@ done
 cd "$dir"
 npm ci --ignore-scripts --no-audit --no-fund
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/schema.ts generated/rpc.ts generated/services/rpc.ts generated/comparison.ts generated/errors.ts
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --noEmit consumer.ts
 wire=../../packages/flat-rpc/src
-node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/wire.ts"
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/client.ts"
 cargo build --locked --bins --example repack
 cargo test --locked --test frames --test dispatch --test services
 node test.mjs

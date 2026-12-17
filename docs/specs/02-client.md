@@ -36,4 +36,4 @@ Calls that may have been sent have an unknown outcome if the connection drops be
 
 Expose client.notes.get(request, options) and client.safe.notes.get(request, options). The default rejects on RPC failure. The safe variant returns a discriminated union of { ok: true, value } and { ok: false, error }. Both use the same unary implementation and client interceptors.
 
-- [ ] Exercise success, application error, timeout and disconnect through both surfaces. Assert one transport call and one interceptor invocation per request.
+- [x] Exercise success, application error, timeout and disconnect through both surfaces. Assert one transport call and one interceptor invocation per request.
