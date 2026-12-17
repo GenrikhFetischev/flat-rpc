@@ -139,3 +139,30 @@ fn enforces_route_length_in_bytes() {
         }
     }
 }
+
+#[test]
+fn unsupported_shapes_and_rpc_attributes_leave_outputs_untouched() {
+    for (name, source, expected) in [
+        ("arrays", "struct Fixed { bytes:[ubyte:4]; } table A { field:Fixed; } rpc_service Api { Get(A):A; }", "Fixed.bytes"),
+        ("flags", "enum Flags:ubyte (bit_flags) { Read, Write } table A { f:Flags; } rpc_service Api { Get(A):A; }", "bit_flags"),
+        ("custom", "attribute \"audit\"; table A {} rpc_service Api { Get(A):A (audit); }", "audit"),
+    ] {
+        let fixture = Fixture::new(name, source);
+        for lang in ["rust", "ts"] {
+            let error = fixture.generate(lang).unwrap_err();
+            assert!(error.contains("Api.Get") && error.contains(expected), "{error}");
+        }
+    }
+}
+
+#[test]
+fn unused_fixed_arrays_are_rejected_before_publication() {
+    let schema = Fixture::new(
+        "unused",
+        "struct Fixed { bytes:[ubyte:4]; } table A {} rpc_service Api { Get(A):A; }",
+    );
+    for lang in ["rust", "ts"] {
+        let error = schema.generate(lang).unwrap_err();
+        assert!(error.contains("Fixed.bytes"), "{error}");
+    }
+}

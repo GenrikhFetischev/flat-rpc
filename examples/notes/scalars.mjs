@@ -1,12 +1,14 @@
+import { ByteBuffer } from "flatbuffers";
+import { Drawing } from "./dist/scalars/scalars.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createClient } from "./dist/scalars/rpc.js";
 
 let calls = 0;
 const { echo } = createClient(async (route, input) => {
-  assert.equal(route, "scalars.Echo.RoundTrip");
+  assert.ok(["scalars.Echo.RoundTrip", "scalars.Echo.Draw"].includes(route));
   calls++;
-  const result = spawnSync("./target/debug/examples/scalars", { input });
+  const result = spawnSync("./target/debug/examples/scalars", [route], { input });
   assert.equal(result.status, 0, result.stderr.toString());
   return result.stdout;
 });
@@ -50,3 +52,32 @@ for (const fields of [
 }
 assert.equal(calls, sent);
 console.log("Scalar and byte round trips passed");
+
+const empty = { color: 3, origin: null, caption: null, shape: null, points: null,
+  labels: null, tags: null, sizes: null, colors: null, line: null, ids: null, flags: null };
+assert.deepEqual(await echo.draw({}), empty);
+assert.deepEqual(await echo.draw({ ...empty, points: [], labels: [], tags: [], sizes: [], colors: [] }),
+  { ...empty, points: [], labels: [], tags: [], sizes: [], colors: [] });
+const origin = { x: -123, y: 456 };
+const caption = { message: "one" };
+for (const shape of [null, { type: "Text", value: caption }, { type: "Dot", value: { point: origin } }]) {
+  const request = { line: { start: origin, end: { x: 4, y: 6 } }, ids: [0n, 9007199254740993n], flags: [true, false],
+    color: 0, origin, caption, shape, points: [origin, { x: 7, y: -3 }],
+    labels: [caption, { message: "two" }], tags: ["", "α"], sizes: [1, -2], colors: [3, 0] };
+  assert.deepEqual(await echo.draw(request), request);
+}
+const before = calls;
+for (const invalid of [{ shape: { type: "Unknown", value: {} } }, { origin: { x: 0 } },
+  { color: 2 }, { colors: [0, 1] }, { sizes: [2 ** 31] }, { labels: [null] }]) {
+  await assert.rejects(echo.draw(invalid));
+}
+assert.equal(calls, before);
+
+// A corrupt length must fail before allocating the returned array.
+const corrupt = createClient(async (_, bytes) => {
+  const view = Drawing.getRootAsDrawing(new ByteBuffer(bytes)).sizesArray();
+  new DataView(view.buffer).setUint32(view.byteOffset - 4, bytes.length + 1, true);
+  return bytes;
+});
+await assert.rejects(corrupt.echo.draw({ sizes: [1] }), RangeError);
+console.log("Compound round trips passed");
