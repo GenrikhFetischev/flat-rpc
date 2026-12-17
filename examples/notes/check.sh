@@ -6,6 +6,13 @@ if [ "$("$flatc" --version)" != "flatc version 26.12.11" ]; then
   echo "Expected flatc 26.12.11 on PATH or in FLATC" >&2
   exit 1
 fi
+# Cargo runs the codec build script from its own crate directory.
+FLATC=$(command -v "$flatc")
+case "$FLATC" in
+  /*) ;;
+  *) FLATC="$PWD/$FLATC" ;;
+esac
+export FLATC
 cargo test --locked
 cargo build --locked
 dir=examples/notes
@@ -26,7 +33,10 @@ done
 cd "$dir"
 npm ci --ignore-scripts --no-audit --no-fund
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts generated/comparison.ts generated/errors.ts
-cargo build --locked
+wire=../../packages/flat-rpc/src
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/wire.ts"
+cargo build --locked --bins --example repack
 cargo test --locked --test frames
 node test.mjs
 node compare.mjs
+node conformance.mjs

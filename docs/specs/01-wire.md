@@ -59,6 +59,6 @@ The 15-byte Get route placed a double vector payload at offset 23. The generated
 ## Acceptance
 
 - [x] Commit golden Get request, Get success, Exists success and Application error bytes plus a human-readable description of each.
-- [ ] Both languages decode the same values and reproduce the canonical fixture encoding. FlatBuffers writers may differ in layout, so compare decoded payload values separately from header bytes.
-- [ ] Exercise every truncated header length, zero ID, nonzero reply route length, reserved kinds, bad lengths, truncated and nonzero padding, invalid route, invalid UTF-8, unknown kind, and exactly-at-limit and over-limit messages. No panic or unchecked length allocation.
+- [x] Both languages decode the same values and reproduce the canonical fixture encoding. FlatBuffers writers may differ in layout, so compare decoded payload values separately from header bytes.
+- [x] Exercise every truncated header length, zero ID, nonzero reply route length, reserved kinds, bad lengths, truncated and nonzero padding, invalid route, invalid UTF-8, unknown kind, and exactly-at-limit and over-limit messages. No panic or unchecked length allocation.
 - [x] Document the envelope comparison and chosen layout in this spec. Any incompatible layout change after preview needs a new version.
