@@ -1,0 +1,17 @@
+name: Check
+on: [push, pull_request]
+jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install flatc
+        run: |
+          curl -fsSL 'https://github.com/google/flatbuffers/releases/download/v26.12.11/Linux.flatc.binary.g%2B%2B-13.zip' -o compiler.zip
+          echo '97dc397fd2ea57241a2419030299b66dc880ba0016abe6070dce3754b6ac44f9  compiler.zip' | sha256sum -c -
+          unzip compiler.zip flatc
+          chmod +x flatc
+      - run: FLATC=./flatc sh examples/notes/check.sh

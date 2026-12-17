@@ -1,4 +1,4 @@
-schema = {  (namespace_decl | root_decl | table_decl | struct_decl | enum_decl | union_decl |  rpc_decl )*  }
+schema = { SOI ~ (namespace_decl | root_decl | table_decl | struct_decl | enum_decl | union_decl |  rpc_decl )* ~ EOI }
 
 namespace_decl = {"namespace" ~ identifier ~ ( "." ~ identifier )* ~ ";"}
 

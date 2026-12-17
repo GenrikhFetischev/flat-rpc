@@ -178,7 +178,7 @@ impl GenerateIntoFunctionStatement for TableDeclaration {
           let generated_name = format!("{name}Content");
 
           match statements.resolve_decl_by_name(name) {
-            DeclType::Table(_) | DeclType::Struct(_) => {
+            DeclType::Table | DeclType::Struct => {
               let function_name_prefix = generated_name.to_case(Case::Camel);
               fields_as_args.push(format!("{function_name_prefix}IntoProtocolClass(content.{field_name})"))
             }
@@ -190,7 +190,7 @@ impl GenerateIntoFunctionStatement for TableDeclaration {
         }
         (ValueType::CompoundType(name), true) => {
           match statements.resolve_decl_by_name(name) {
-            DeclType::Table(_) | DeclType::Struct(_) => {
+            DeclType::Table | DeclType::Struct => {
               let generated_name = format!("{name}Content");
               let function_name_prefix = generated_name.to_case(Case::Camel);
               fields_as_args.push(format!("content.{field_name}.map({function_name_prefix}IntoProtocolClass)"))

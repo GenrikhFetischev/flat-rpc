@@ -1,0 +1,10 @@
+namespace notes;
+
+table NoteKey { key:string; }
+table Note { key:string; text:string; }
+table NoteStatus { exists:bool; }
+
+rpc_service Notes {
+  Get(NoteKey):Note;
+  Exists(NoteKey):NoteStatus;
+}

@@ -22,40 +22,40 @@ pub struct Statements {
 
 
 pub enum DeclType<'a> {
-  Table(&'a TableDeclaration),
-  Struct(&'a StructDeclaration),
+  Table,
+  Struct,
   Enum(&'a EnumDeclaration),
   Union(&'a UnionDeclaration),
-  Rpc(&'a RpcDeclaration),
+  Rpc,
   Null,
 }
 
 
 impl Statements {
   pub fn get_available_commands_union(&self) -> Option<&UnionDeclaration> {
-    let root_type_name = self.root_type_name.clone().expect("there is no root type name");
+    let root_type_name = self.root_type_name.clone()?;
 
-    let root_type = self.table_declaration.get(&root_type_name).expect("there is no root type");
-    let payload = root_type.fields.get("payload").expect("there is no payload in root type");
+    let root_type = self.table_declaration.get(&root_type_name)?;
+    let payload = root_type.fields.get("payload")?;
 
     let union_name = match &payload.value_type {
       ValueType::CompoundType(union_name) => union_name,
-      _ => panic!("union root")
+      _ => return None
     };
     self.unions.get(union_name)
   }
 
-  pub fn resolve_decl_by_name(&self, name: &str) -> DeclType {
-    if let Some(table_decl) = self.table_declaration.get(name) {
-      return DeclType::Table(table_decl);
-    } else if let Some(struct_decl) = self.struct_declaration.get(name) {
-      return DeclType::Struct(struct_decl);
+  pub fn resolve_decl_by_name(&self, name: &str) -> DeclType<'_> {
+    if self.table_declaration.contains_key(name) {
+      return DeclType::Table;
+    } else if self.struct_declaration.contains_key(name) {
+      return DeclType::Struct;
     } else if let Some(enum_decl) = self.enum_declarations.get(name) {
       return DeclType::Enum(enum_decl);
     } else if let Some(union_decl) = self.unions.get(name) {
       return DeclType::Union(union_decl);
-    } else if let Some(rpc_decl) = self.rpc_declarations.get(name) {
-      return DeclType::Rpc(rpc_decl);
+    } else if self.rpc_declarations.contains_key(name) {
+      return DeclType::Rpc;
     }
 
     DeclType::Null
@@ -63,17 +63,8 @@ impl Statements {
 }
 
 
-pub fn parse_fbs_schema(schema_string: &str) -> Statements {
-  let parsed = FbsParser::parse(Rule::schema, schema_string);
-  let mut file = match parsed {
-    Ok(parse_result) =>
-      parse_result,
-    Err(e) => {
-      panic!("Error while parsing file {:?}", e)
-    }
-  };
-
-
+pub fn parse_fbs_schema(schema_string: &str) -> Result<Statements, String> {
+  let mut file = FbsParser::parse(Rule::schema, schema_string).map_err(|e| e.to_string())?;
   let mut statements = Statements::default();
 
 
@@ -104,13 +95,16 @@ pub fn parse_fbs_schema(schema_string: &str) -> Statements {
       }
       Rule::rpc_decl => {
         let rpc_decl = RpcDeclaration::from(statement);
-        statements.rpc_declarations.insert("".to_owned(), rpc_decl);
+        if !statements.rpc_declarations.is_empty() {
+          return Err("multiple services require .bfbs input".into());
+        }
+        statements.rpc_declarations.insert(rpc_decl.name.clone(), rpc_decl);
       }
       _ => {}
     }
   }
 
-  statements
+  Ok(statements)
 }
 
 

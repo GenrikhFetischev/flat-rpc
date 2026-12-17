@@ -1,0 +1,9 @@
+[package]
+name = "notes-server"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+flatbuffers = "=26.12.11"
+tokio = { version = "1", features = ["macros", "rt"] }

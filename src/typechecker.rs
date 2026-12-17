@@ -31,20 +31,20 @@ fn check_root_union(statements: &Statements) -> Option<String> {
 
 
 pub fn type_check(statements: &Statements) -> Option<String> {
-  let mut errors = vec![];
-  if statements.root_type_name.is_none() {
-    errors.push("There is no root type in the schema".to_owned())
-  };
-
-  if statements.get_available_commands_union().is_none() {
-    errors.push("There is no root type in the schema".to_owned())
-  } else if let Some(errs) = check_root_union(statements) {
-    errors.push(errs);
-  };
-
-  if errors.is_empty() {
-    None
-  } else {
-    Some(errors.join("\n"))
-  }
+  statements.root_type_name.as_ref().map_or_else(
+    || Some("missing root_type in legacy schema".into()),
+    |_| {
+      if statements.get_available_commands_union().is_none() {
+        return Some("root table needs a payload union".into());
+      }
+      let mut seen = std::collections::HashSet::new();
+      for rpc in statements.rpc_declarations.values() {
+        for method in rpc.methods.values() {
+          if !seen.insert(&method.input) {
+            return Some(format!("ambiguous input {} — use .bfbs dispatch", method.input));
+          }
+        }
+      }
+      check_root_union(statements)
+    })
 }
