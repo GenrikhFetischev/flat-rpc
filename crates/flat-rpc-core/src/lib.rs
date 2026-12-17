@@ -25,7 +25,7 @@ pub enum InvalidFrame {
 
 #[allow(dead_code, unused_imports)]
 mod errors {
-    include!(concat!(env!("OUT_DIR"), "/errors_generated.rs"));
+    include!("errors_generated.rs");
 }
 
 impl<'a> Frame<'a> {

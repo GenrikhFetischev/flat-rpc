@@ -98,7 +98,7 @@ The current RPC subset excludes fixed-length arrays, bit flags, 64-bit enums, ve
 
 ### Incoming payloads
 
-Generated TypeScript bindings import `flat-rpc/verify` alongside `flatbuffers`. Build the local runtime with `npm ci && npm test` at the repository root. The [Notes example](examples/notes/check.sh) links and builds the private package automatically.
+Generated TypeScript bindings import `flat-rpc/verify` alongside `flatbuffers`. Build the local runtime with `npm ci && npm test` at the repository root. The [Notes example](examples/notes/check.sh) links and builds the workspace package automatically.
 
 Rust rejects malformed requests with `InvalidRequest` before calling the handler. TypeScript rejects malformed success payloads with `InvalidResponse` before unpacking. Other calls on the connection can continue. Both peers check offsets, lengths, required fields, UTF-8 and union tags. They limit traversal to 64 nested records, 65,536 record visits, 1,048,576 field visits, 262,144 non-byte vector elements and 8 MiB of cumulative spans. Repeated references count each time they are read.
 
@@ -132,7 +132,7 @@ Applications can connect the Rust spans to an existing SDK with [tracing-opentel
 
 ## Resolve flatc
 
-Run `cargo build --locked -p flat-rpc` first. The Notes script runs the same resolver and exports the absolute path for Cargo build scripts.
+Run `cargo build --locked -p flat-rpc-cli` first. The Notes script runs the same resolver and exports the absolute path for Cargo build scripts.
 
 ```sh
 target/debug/flat-rpc flatc --flatc /path/to/flatc
@@ -148,7 +148,7 @@ Use a cache directory only you can modify. Defaults are the flat-rpc directory u
 
 ## Generate bindings
 
-Build the CLI with `cargo build --locked -p flat-rpc`. From the repository root, generate the Notes payloads and RPC adapters, then verify the same files using the [example configuration](examples/notes/flat-rpc.toml).
+Build the CLI with `cargo build --locked -p flat-rpc-cli`. From the repository root, generate the Notes payloads and RPC adapters, then verify the same files using the [example configuration](examples/notes/flat-rpc.toml).
 
 ```sh
 target/debug/flat-rpc generate examples/notes/schema.fbs \
@@ -203,7 +203,7 @@ For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generate
 4. Exercise both ends together. For a staged rollout, keep a separate legacy endpoint until old clients drain. Roll back both peers together if needed. There is no protocol negotiation or bridge.
 
 ```sh
-cargo build --locked -p flat-rpc
+cargo build --locked -p flat-rpc-cli
 target/debug/flat-rpc generate examples/notes/schema.fbs --rust target/migration/rust --ts target/migration/ts
 target/debug/flat-rpc generate examples/notes/schema.fbs --rust target/migration/rust --ts target/migration/ts --check
 sh examples/notes/check.sh --browser
@@ -212,6 +212,10 @@ sh examples/notes/check.sh --browser
 The [last revision with the handwritten compiler](https://github.com/GenrikhFetischev/flat-rpc/tree/6abf003c1ff0fee3a66850aafe20ca35debb5a4e) is available for recovery. From a clone containing that commit, extract it separately with `git archive --format=zip -o target/legacy-source.zip 6abf003c1ff0fee3a66850aafe20ca35debb5a4e` after creating the target directory. Keep your original schemas and deployed artifacts for rollback.
 
 See the [research](docs/research.md) and [implementation roadmap](ROADMAP.md).
+
+## Packaging and releases
+
+The [release guide](docs/publishing.md) covers local installation from archives, the support matrix and publishing through a GitHub Release. The Rust runtime is `flat-rpc` with optional `websocket` and `tracing` features. The `flat-rpc-cli` crate installs the executable used by the npm launcher.
 
 ## License
 

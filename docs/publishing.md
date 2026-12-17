@@ -1,0 +1,48 @@
+# Publish from a GitHub Release
+
+[The release workflow](../.github/workflows/release.yml) starts on [release.published](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release). Saving a draft, pushing a tag or merging a PR does not upload packages. Publishing the GitHub Release makes its page public immediately. Registry uploads happen separately after checks and approval.
+
+## Before the first release
+
+1. Finish the [distribution review](distribution.md), verify account control and check the package names again. Confirm the [release criteria](specs/07-quality.md#release-train) for the intended version. The current manifest version is a development target.
+2. Open the repository's [Environments settings](https://github.com/GenrikhFetischev/flat-rpc/settings/environments) and select `registry-release`. Check the required reviewer is GenrikhFetischev and only tags matching `v*` are allowed. The designated maintainer can approve their own release. Restrict permission to create release tags to trusted maintainers.
+3. For new package names, provision short-lived **environment secrets** directly in GitHub. Do not send tokens through chat, commit them or put them in environment variables marked as public configuration.
+   - `CRATES_FIRST_RELEASE` holds a [crates.io token](https://crates.io/settings/tokens) permitted to publish new crates. Limit it to the seven names in the [distribution review](distribution.md) where supported.
+   - `NPM_FIRST_RELEASE` holds an [npm granular token](https://docs.npmjs.com/creating-and-viewing-access-tokens/) authorized to create the unscoped package `flat-rpc` with [CI publishing permission](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification/). If the registry requires broad access to create a new name, use a dedicated publisher account and the shortest expiry available.
+4. Leave `CRATES_TRUSTED` and `NPM_TRUSTED` unset for this first upload. The workflow checks both registries have configuration before either job uploads. Presence checks cannot verify permissions.
+
+## Release procedure
+
+1. Update all seven Cargo versions, exact internal requirements, the npm runtime version and lockfiles together. Keep the wire version independent. Run the rehearsal below and merge the reviewed change to main.
+2. In [GitHub Releases](https://github.com/GenrikhFetischev/flat-rpc/releases/new), select that main commit and create the matching tag, for example `v0.1.0`. For a version such as `0.1.0-beta.1`, use `v0.1.0-beta.1` and tick the prerelease box. Publish only when ready.
+3. The workflow verifies ancestry, version and prerelease status, then runs the full CI suite including dry runs. Review the exact commit, workflow and package contents before approving both jobs in [Actions](https://github.com/GenrikhFetischev/flat-rpc/actions/workflows/release.yml). Cargo publishes the workspace in dependency order. npm publishes the tarball with provenance under `next` for prereleases and `latest` for stable releases.
+4. Verify registry versions and installed clients. The two registries are independent. If one fails, inspect what actually uploaded before rerunning only failed jobs. If Cargo uploaded part of the workspace, reconcile remaining crates individually or prepare a new coordinated version. Never overwrite a released version.
+
+## Switch to trusted publishing
+
+After the first upload, revoke and remove the bootstrap tokens. Configure [crates.io trusted publishing](https://crates.io/docs/trusted-publishing) for each crate and [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for the runtime. Use GitHub Actions, repository `GenrikhFetischev/flat-rpc`, workflow filename `release.yml`, environment `registry-release`. Enable npm publishing. Set the corresponding GitHub environment **variables** `CRATES_TRUSTED=true` and `NPM_TRUSTED=true` only after configuring trust. Subsequent runs use short-lived OIDC credentials.
+
+## Rehearse without uploading
+
+Use the repository's Node version, npm, stable Cargo with workspace publishing support, and a compatible flatc or curl. From a clean checkout run
+
+```sh
+npm ci --ignore-scripts
+cargo build --locked -p flat-rpc-cli
+target/debug/flat-rpc flatc
+sh scripts/rehearse.sh
+cargo publish --workspace --locked --dry-run
+npm publish --workspace flat-rpc --access public --dry-run
+```
+
+The [rehearsal](../scripts/rehearse.sh) extracts the Cargo archives outside the repository. Temporary patches point to those extracted crates because first-party dependencies may be unpublished. It installs the CLI, runs the build helper and installs the npm tarball. Third-party dependencies still come from registries or local caches.
+
+| Consumer | Evidence |
+| --- | --- |
+| Rust | Compile Notes with the runtime alone and with the websocket feature. Alias the dependency as `flat-rpc-server` for generated paths. |
+| Node | Import the runtime and WebSocket subpath without a browser global. Run the installed npm shim with the installed Cargo CLI. |
+| TypeScript | Compile strict NodeNext bindings and call both Notes methods against the installed Rust consumer. |
+| Schema upgrade | Check compatibility with flatc and rerun the original client against an additive server change. |
+| Chromium | Separate CI integration against workspace sources covers the browser transport. |
+
+This rehearsal covers the current package set. Independent upgrades between published versions require a prior release.

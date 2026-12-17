@@ -1,11 +1,12 @@
 {
   "name": "flat-rpc",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "scripts": {
-    "test": "tsc --strict --module nodenext --target es2022 --outDir dist --declaration src/websocket.ts src/verify.ts && node --test --test-timeout=5000 test/*.test.mjs"
+    "build": "tsc --strict --module nodenext --target es2022 --outDir dist --declaration src/websocket.ts src/verify.ts",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test --test-timeout=5000 test/*.test.mjs"
   },
   "devDependencies": {
     "flatbuffers": "25.9.23",
@@ -16,5 +17,23 @@
     "./websocket": "./dist/websocket.js",
     "./wire": "./dist/wire.js",
     "./verify": "./dist/verify.js"
+  },
+  "description": "Typed unary FlatBuffers RPC client",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GenrikhFetischev/flat-rpc.git",
+    "directory": "packages/flat-rpc"
+  },
+  "files": [
+    "dist",
+    "bin",
+    "LICENSE-*"
+  ],
+  "bin": {
+    "flat-rpc": "bin/flat-rpc.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

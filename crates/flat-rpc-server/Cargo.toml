@@ -2,11 +2,13 @@
 name = "flat-rpc-server"
 version = "0.1.0"
 edition = "2021"
-publish = false
+description = "Transport-independent unary flat-rpc server"
+repository = "https://github.com/GenrikhFetischev/flat-rpc"
+publish = ["crates-io"]
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-flat-rpc-core = { path = "../flat-rpc-core" }
+flat-rpc-core = { version = "=0.1.0", path = "../flat-rpc-core" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
 tracing = { version = "0.1", optional = true, default-features = false, features = ["std"] }

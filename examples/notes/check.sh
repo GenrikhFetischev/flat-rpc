@@ -2,10 +2,10 @@
 set -eu
 cd "$(dirname "$0")/../.."
 browser=${1:-}
-cargo build --locked -p flat-rpc
+cargo build --locked -p flat-rpc-cli
 flatc=$(target/debug/flat-rpc flatc)
 export FLATC="$flatc"
-cargo test --locked -p flat-rpc -p flat-rpc-compiler -p flat-rpc-build
+cargo test --locked -p flat-rpc-cli -p flat-rpc-compiler -p flat-rpc-build
 dir=examples/notes
 out=$dir/generated
 target/debug/flat-rpc generate --config "$dir/flat-rpc.toml"

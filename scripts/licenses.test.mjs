@@ -16,3 +16,12 @@ for (const pkg of [...packages, runtime]) {
     }
   });
 }
+
+test("first-party runtime, CLI and build packages move together", () => {
+  for (const pkg of packages) {
+    assert.equal(pkg.version, runtime.version, pkg.name);
+    for (const dep of pkg.dependencies.filter(dep => dep.path)) {
+      assert.equal(dep.req, "=" + runtime.version, dep.name);
+    }
+  }
+});

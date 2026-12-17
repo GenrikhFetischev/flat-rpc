@@ -1,6 +1,6 @@
 # Rust wire codec
 
-From the repository root, run `cargo test --locked -p flat-rpc-core` with flatc 26.12.11 on PATH or set FLATC to its absolute path. Cargo generates the framework error reader from the shared schema at build time.
+From the repository root, run `cargo test --locked -p flat-rpc-core`. The package includes its error reader. The installation rehearsal compares it with fresh output from flatc 26.12.11.
 
 ```rust
 use flat_rpc_core::{Frame, Kind, DEFAULT_LIMIT};
