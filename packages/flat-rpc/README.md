@@ -28,3 +28,16 @@ The raw call function accepts an optional third argument with signal and timeout
 ## Browser WebSocket
 
 Use `const connection = await connectWebSocket(url, options)` from src/websocket.ts to open one browser WebSocket and pass `connection.call` to a generated service factory. Close it with `connection.close()`. Frame size checks run after browser delivery. Only use trusted servers until generated success payload verification is implemented.
+
+Reconnection is off by default. To recover after an established socket drops, keep the same client and observe its state.
+
+```ts
+const connection = await connectWebSocket(url, {
+  reconnect: { maxAttempts: 5 },
+  onStateChange: state => console.log(state),
+});
+```
+
+The initial handshake must succeed. After a disconnect, the adapter alternates between `backoff` and `connecting` until `open` or the attempt limit. Each delay is randomly chosen from half to all of a ceiling that starts at 250 ms and doubles up to 30 seconds. Opening a socket resets the attempt count. Explicit close, protocol failure and exhausted attempts lead to `closed`.
+
+Calls during recovery reject immediately with `Disconnected`. Pending calls reject with `outcomeUnknown` set to true because a write may already have committed. Check application state before deciding whether to repeat it. The adapter never queues or replays calls.

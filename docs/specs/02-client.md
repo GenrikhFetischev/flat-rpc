@@ -25,8 +25,8 @@ Calls that may have been sent have an unknown outcome if the connection drops be
 
 ## Acceptance
 
-- [ ] Disconnect after a simulated write commits. Verify an unknown outcome, no replay, immediate rejection during backoff, and successful fresh calls. A stale reply for ID 1 cannot resolve ID 1 on the new connection.
-- [ ] With a controlled clock, verify default-off behavior, attempt limits, lifecycle events and explicit close during backoff.
+- [x] Disconnect after a simulated write commits. Verify an unknown outcome, no replay, immediate rejection during backoff, and successful fresh calls. A stale reply for ID 1 cannot resolve ID 1 on the new connection.
+- [x] With a controlled clock, verify default-off behavior, attempt limits, lifecycle events and explicit close during backoff.
 
 - [x] A fake transport returns two same-route replies in reverse order and two different routes sharing a request type. Every caller receives its own value.
 - [x] With a controlled clock, race abort, timeout, response, send failure and close. Verify exactly one settlement and zero retained timers, listeners and entries.
