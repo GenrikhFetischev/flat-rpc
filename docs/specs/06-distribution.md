@@ -23,7 +23,7 @@ Offline mode permits local sources only. If none work, report the expected versi
 ## Acceptance
 
 - [ ] Install packaged Rust and TypeScript artifacts in clean consumers. Exercise Rust with and without WebSocket support and import the npm root without browser globals.
-- [ ] Test explicit path precedence, incompatible system versions, cold and warm caches, corrupted downloads, unsupported platforms and offline cache misses.
+- [x] Test explicit path precedence, incompatible system versions, cold and warm caches, corrupted downloads, unsupported platforms and offline cache misses.
 - [ ] Regenerate example bindings during builds. Commit protocol schemas, binary conformance fixtures and selected public API snapshots. Support both committed and build-generated consumer bindings through generate and generate --check.
 - [ ] Check first-party package versions together and test wire compatibility independently.
 

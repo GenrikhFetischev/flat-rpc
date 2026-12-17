@@ -4,7 +4,7 @@ Generate a typed TypeScript client and async Rust handlers from FlatBuffers serv
 
 ## Run the example
 
-Use stable Rust, Node 26.15.1 LTS (see .node-version) with npm, and [flatc 26.12.11](https://github.com/google/flatbuffers/releases/tag/v26.12.11) on PATH. Alternatively set FLATC to the compiler executable. From the repository root run
+Use stable Rust, Node 26.15.1 LTS (see .node-version) with npm, and either a local flatc 26.12.11 or curl for the first compiler download. From the repository root run
 
 ```sh
 sh examples/notes/check.sh
@@ -55,6 +55,22 @@ The [test listener](examples/notes/examples/websocket.rs) deliberately holds the
 ## Rust services
 
 Generated Rust bindings require the `flat-rpc-server` crate alongside `flatbuffers`. Implement the generated trait with a borrowed `CallContext` and typed request. Register the handler with `Server::builder().service(rpc::notes_service(&store)).build()`. The [server guide](crates/flat-rpc-server/README.md) covers typed identity, deadlines and standalone routing. The Notes [process adapter](examples/notes/src/main.rs) and [WebSocket listener](examples/notes/examples/websocket.rs) use the same generated service API.
+
+## Resolve flatc
+
+Run `cargo build --locked -p flat-rpc` first. The Notes script runs the same resolver and exports the absolute path for Cargo build scripts.
+
+```sh
+target/debug/flat-rpc flatc --flatc /path/to/flatc
+target/debug/flat-rpc flatc --cache-dir target/compiler-cache
+target/debug/flat-rpc flatc --cache-dir target/compiler-cache --offline
+```
+
+The CLI prints the selected path. An explicit `--flatc` overrides `FLATC`. Either must point to a working 26.12.11 executable. Otherwise the resolver searches PATH in order, skipping incompatible versions. Local paths and PATH tools are trusted and run with `--version`.
+
+If no compatible compiler is available, the resolver checks its per-user cache and then uses curl to fetch a [pinned FlatBuffers release](https://github.com/google/flatbuffers/releases/tag/v26.12.11) over HTTPS. Downloads support Linux x86-64, macOS Intel and Apple Silicon, and Windows x86-64. Other hosts need a local compiler. The [manifest](crates/flat-rpc-compiler/src/manifest.rs) pins SHA-256 for the ZIP before extraction and for the executable before every cached use. A mismatch stops resolution. Remove the affected cache entry and rerun online to restore it.
+
+Use a cache directory only you can modify. Defaults are the flat-rpc directory under XDG_CACHE_HOME (or ~/.cache), ~/Library/Caches on macOS, or LOCALAPPDATA on Windows. Set `CARGO_NET_OFFLINE=true` or pass `--offline` to prevent compiler downloads. This setting covers compiler resolution only. Runtime crates never download tools.
 
 ## Generate adapters
 

@@ -6,6 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
+flat-rpc-compiler = { path = "crates/flat-rpc-compiler" }
 clap = { version = "4.6.10", features = ["derive"] }
 pest = "2.9.7"
 pest_derive = "2.9.7"
@@ -15,6 +16,6 @@ quote = "1.0.47"
 flatbuffers-reflection = "=0.1.0"
 
 [workspace]
-members = ["crates/flat-rpc-core", "crates/flat-rpc-server", "crates/flat-rpc-websocket"]
+members = ["crates/flat-rpc-compiler", "crates/flat-rpc-core", "crates/flat-rpc-server", "crates/flat-rpc-websocket"]
 exclude = ["examples/notes"]
 resolver = "2"
