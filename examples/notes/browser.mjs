@@ -7,12 +7,13 @@ import { createInterface } from "node:readline";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 
-test("two browser clients multiplex Notes calls independently", { timeout: 30000 }, async t => {
+test("two browser clients exercise Notes CRUD, authorization and recovery", { timeout: 30000 }, async t => {
   const bundle = await build({
     stdin: {
       contents: `
         export { connectWebSocket } from "flat-rpc/websocket";
         export { createClient, createNotesClient } from "./generated/rpc.ts";
+        export { createNotebookClient } from "./generated/crud/rpc.ts";
         export { RpcError } from "flat-rpc";
       `,
       resolveDir: process.cwd(),
@@ -54,6 +55,9 @@ test("two browser clients multiplex Notes calls independently", { timeout: 30000
       });
       socket.on("framereceived", ({payload}) => trace.received.push(payload.readUInt32LE(4)));
     });
+    await page.context().addCookies([{
+      url: origin, name: "demo", value: index === 0 ? "writer" : "reader", httpOnly: true,
+    }]);
     await page.goto(origin);
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     return page;
@@ -140,21 +144,58 @@ test("two browser clients multiplex Notes calls independently", { timeout: 30000
         if (state === "open" && ++opens === 2) reopened.resolve();
       },
     });
-    const counter = method => rpc.createNotesClient((_, body) =>
-      client.call("test.Counter." + method, body)).get({ key: "writes" });
+    const book = rpc.createNotebookClient(client.call);
+    const key = { key: "draft" };
     const failure = e => [e.code, e.outcomeUnknown];
-    const lost = await counter("Write").catch(failure);
-    const offline = await counter("Read").catch(failure);
+    const lost = await book.create({ ...key, text: "first" }).catch(failure);
+    if (lost[0] !== "Disconnected") throw new Error("expected lost Create reply");
+    const offline = await book.get(key).catch(failure);
     await reopened.promise;
-    const count = (await counter("Read")).text;
+    const saved = await book.get(key);
     client.close();
-    return [lost, offline, count];
-  }, addr);
-  assert.deepEqual(recovery, [["Disconnected", true], ["Disconnected", false], "1"]);
+    return [lost, offline, saved.text];
+  }, addr + "/drop-create-reply");
+  assert.deepEqual(recovery, [["Disconnected", true], ["Disconnected", false], "first"]);
   assert.deepEqual(traces[0].slice(start), [
-    { sent: [[1, "test.Counter.Write"]], received: [] },
-    { sent: [[1, "test.Counter.Read"]], received: [1] },
+    { sent: [[1, "notebook.Notebook.Create"]], received: [] },
+    { sent: [[1, "notebook.Notebook.Get"]], received: [1] },
   ]);
+
+  const access = await pages[1].evaluate(async addr => {
+    const client = await rpc.connectWebSocket("ws://" + addr);
+    const book = rpc.createNotebookClient(client.call);
+    const note = { key: "draft", text: "forbidden" };
+    const denied = e => e.remoteCode;
+    // A malformed body would fail verification if it reached dispatch.
+    const blocked = await client.call("notebook.Notebook.Create", new Uint8Array()).catch(denied);
+    const results = [blocked, await book.create(note).catch(denied), await book.update(note).catch(denied),
+      await book.delete({key: note.key}).catch(denied), (await book.get({key: note.key})).text];
+    client.close();
+    return results;
+  }, addr);
+  assert.deepEqual(access, [1003, 1003, 1003, 1003, "first"]);
+
+  const edits = await pages[0].evaluate(async () => {
+    const book = rpc.createNotebookClient(session.connection.call);
+    const key = { key: "draft" };
+    const note = { ...key, text: "second" };
+    const code = e => e.remoteCode;
+    const fresh = await book.create({key: "new", text: "created"});
+    const duplicate = await book.create(note).catch(code);
+    const updated = await book.update(note);
+    const controller = new AbortController();
+    const read = book.get(key, {signal: controller.signal}).catch(e => e.code);
+    controller.abort();
+    return [fresh.text, duplicate, updated.text, await read, (await book.get(key)).text,
+      (await book.delete(key)).text, await book.get(key).catch(code), await book.update(note).catch(code)];
+  });
+  assert.deepEqual(edits, ["created", 1001, "second", "Aborted", "second", "second", 1000, 1000]);
+
+  await pages[1].context().clearCookies();
+  assert.equal(await pages[1].evaluate(async addr =>
+    rpc.connectWebSocket("ws://" + addr).then(c => { c.close(); return "accepted"; }, e => e.code),
+    addr), "Disconnected");
+  await pages[1].context().addCookies([{url: origin, name: "demo", value: "reader", httpOnly: true}]);
 
   for (const useSafe of [false, true]) {
     const start = traces[1].length;
