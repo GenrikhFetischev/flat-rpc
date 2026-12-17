@@ -173,3 +173,28 @@ test("unknown remote codes survive without being mistaken for local errors", asy
   receive(bytes);
   await fails(p, "RemoteUnknown", { remoteCode: 999 });
 });
+
+test("opt-in events pair admitted calls without exposing payloads", async () => {
+  const events = [];
+  const c = setup({ onCallEvent(event) { events.push(event); throw Error("observer"); } });
+  const a = c.call(get, key);
+  const b = c.call(get, key);
+  c.receive(reply(2, 99));
+  c.receive(reply(2, 98));
+  c.close();
+  await fails(a, "Disconnected");
+  assert.deepEqual(await b, Uint8Array.of(99));
+  assert.deepEqual(events, [
+    { phase: "request", id: 1 }, { phase: "request", id: 2 },
+    { phase: "response", id: 2 }, { phase: "error", id: 1, code: "Disconnected" },
+  ]);
+});
+
+test("default connections schedule no observer work", async t => {
+  const queued = t.mock.method(globalThis, "queueMicrotask");
+  const c = setup();
+  const result = c.call(get, key);
+  c.receive(reply(1, 23));
+  await result;
+  assert.equal(queued.mock.callCount(), 0);
+});

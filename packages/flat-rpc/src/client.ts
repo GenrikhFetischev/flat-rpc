@@ -8,7 +8,12 @@ export interface Transport {
 }
 
 export type CallOptions = { signal?: AbortSignal; timeoutMs?: number };
+export type CallEvent =
+  | { phase: "request" | "response"; id: number }
+  | { phase: "error"; id: number; code: Code };
+
 export type ConnectionOptions = {
+  onCallEvent?: (event: CallEvent) => void;
   timeoutMs?: number;
   firstId?: number;
   maxPending?: number;
@@ -52,6 +57,13 @@ export function createConnection(transport: Transport, options: ConnectionOption
   }
   const first = options.firstId ?? 1;
   if (!Number.isInteger(first) || first < 1 || first > 0xffffffff) throw new RangeError("invalid first ID");
+  const observer = options.onCallEvent;
+  // Defer notifications so observers cannot interrupt send or cleanup.
+  function notify(event: CallEvent) {
+    queueMicrotask(async () => {
+      try { await observer?.(event); } catch { /* Observation is best effort. */ }
+    });
+  }
   let next = first;
   let closed = false;
   const pending = new Map<number, (result: Uint8Array | RpcError) => void>();
@@ -87,11 +99,15 @@ export function createConnection(transport: Transport, options: ConnectionOption
         if (!pending.delete(id)) return;
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
+        if (observer) notify(result instanceof RpcError
+          ? { phase: "error", id, code: result.code }
+          : { phase: "response", id });
         if (result instanceof RpcError) reject(result);
         else resolve(result);
         if (!pending.size && next > 0xffffffff) terminate("Disconnected", true);
       }
       pending.set(id, finish);
+      if (observer) notify({ phase: "request", id });
       signal?.addEventListener("abort", abort, { once: true });
       const failed = () => finish(new RpcError("Disconnected", true));
       try {

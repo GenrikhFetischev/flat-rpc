@@ -1,4 +1,5 @@
 //! Transport-independent unary server. Run one serve future per connection.
+mod observation;
 mod router;
 pub mod verify;
 use flat_rpc_core::{encode_error, Frame, Kind, DEFAULT_LIMIT};
@@ -43,7 +44,12 @@ pub enum Failure {
     Internal,
 }
 
-fn reply(id: u32, result: Result<Vec<u8>, Failure>, limit: usize) -> Result<Vec<u8>, Closed> {
+fn reply(
+    id: u32,
+    result: Result<Vec<u8>, Failure>,
+    limit: usize,
+) -> Result<(Vec<u8>, bool), Closed> {
+    let success = result.is_ok();
     let encoded = match result {
         Ok(body) => Frame {
             id,
@@ -56,10 +62,15 @@ fn reply(id: u32, result: Result<Vec<u8>, Failure>, limit: usize) -> Result<Vec<
         Err(Failure::Application(code @ 1000.., message)) => {
             encode_error(id, code, &message, limit)
         }
-        Err(_) => return encode_error(id, 5, "internal error", limit).map_err(|_| Closed::Writer),
+        Err(_) => {
+            return encode_error(id, 5, "internal error", limit)
+                .map(|bytes| (bytes, false))
+                .map_err(|_| Closed::Writer)
+        }
     };
     encoded
-        .or_else(|_| encode_error(id, 5, "internal error", limit))
+        .map(|bytes| (bytes, success))
+        .or_else(|_| encode_error(id, 5, "internal error", limit).map(|bytes| (bytes, false)))
         .map_err(|_| Closed::Writer)
 }
 
@@ -133,6 +144,7 @@ pub async fn serve_context(
                 let id = request.id;
                 if id <= highest { return Err(Closed::Protocol); }
                 highest = id;
+                let observation = observation::Observation::start(id);
                 if tasks.len() >= limits.max_handlers {
                     let error = encode_error(id, 4, "overloaded", limits.max_frame_bytes).map_err(|_| Closed::Writer)?;
                     enqueue(error)?;
@@ -149,17 +161,18 @@ pub async fn serve_context(
                         Ok(Ok(response)) => response,
                         _ => Err(Failure::Internal),
                     };
-                    (id, result)
+                    (id, result, observation)
                 });
             }
-            Some((id, result)) = tasks.next(), if !tasks.is_empty() => {
-                let bytes = reply(id,result,limits.max_frame_bytes)?;
+            Some((id, result, mut observation)) = tasks.next(), if !tasks.is_empty() => {
+                let (bytes, success) = reply(id, result, limits.max_frame_bytes)?;
                 if bytes.len() > available.get() {
                     // The operation may already have executed. Do not report a
                     // pre-dispatch overload when its result cannot be delivered.
-                    enqueue(reply(id, Err(Failure::Internal), limits.max_frame_bytes)?)?;
+                    enqueue(reply(id, Err(Failure::Internal), limits.max_frame_bytes)?.0)?;
                 } else {
                     enqueue(bytes)?;
+                    observation.queued(success);
                 }
             }
         }

@@ -102,6 +102,28 @@ Verification checks structure. For example, an empty Drawing can decode as a Not
 
 Generated Rust bindings require the `flat-rpc-server` crate alongside `flatbuffers`. Implement the generated trait with a borrowed `CallContext` and typed request. Register the handler with `Server::builder().service(rpc::notes_service(&store)).build()`. The [server guide](crates/flat-rpc-server/README.md) covers typed identity, deadlines and standalone routing. The Notes [process adapter](examples/notes/src/main.rs) and [WebSocket listener](examples/notes/examples/websocket.rs) use the same generated service API.
 
+## Observe calls
+
+Both runtimes leave instrumentation off by default. Neither installs an exporter, opens a telemetry connection or requires a collector. Events omit routes, payloads, error messages and details. Call IDs are local to a connection and can repeat after reconnect.
+
+Pass `onCallEvent` to `createConnection` or `connectWebSocket` to observe TypeScript calls.
+
+```ts
+const connection = createConnection(transport, {
+  onCallEvent(event) {
+    if (event.phase === "error") countFailure(event.code)
+  },
+})
+```
+
+Each admitted call produces a `request` and one `response` or `error` with the same `id`. Notifications run in microtasks. Observer failures are ignored. Calls rejected before ID allocation emit nothing. A response means the connection accepted a success frame. Generated payload verification runs downstream and can still fail.
+
+Enable the `tracing` Cargo feature on `flat-rpc-server` and configure an application subscriber at INFO. Each accepted request creates a `flat_rpc.call` span with its ID. The span receives a `request` event followed by `response` when a success reply is queued, or `error` on failure, overload or cancellation. Delivery to the peer is a separate transport operation.
+
+### OpenTelemetry assessment
+
+Applications can connect the Rust spans to an existing SDK with [tracing-opentelemetry](https://docs.rs/tracing-opentelemetry/latest/tracing_opentelemetry/) and map client events to [local spans](https://opentelemetry.io/docs/specs/otel/trace/api/). Keep sampling, export and redaction in the host. Wire v1 carries no trace context, so automatic cross-peer parentage would require a protocol change. Avoid using connection-local IDs as trace IDs or metric labels. The test suite checks local events only.
+
 ## Resolve flatc
 
 Run `cargo build --locked -p flat-rpc` first. The Notes script runs the same resolver and exports the absolute path for Cargo build scripts.
