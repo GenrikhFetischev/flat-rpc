@@ -54,6 +54,10 @@ The generated `createClient` shares one call function and interceptor chain acro
 
 The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Fixed demo cookies simulate writer and reader sessions. The host must provide real authentication and TLS.
 
+## Measure browser performance
+
+After the browser integration, run `sh examples/notes/perf/check.sh`. The [performance report](examples/notes/perf/README.md) includes the seeded 10,000-call workload, comparison with JSON and raw FlatBuffers, and measurement limits. To inspect live client state, read `connection.pendingCount` on a connection returned by `createConnection` before shutdown.
+
 ## Scalar and byte mappings
 
 The [scalar schema](tests/integration/scalars/schema.fbs) runs through a [generated TypeScript client](examples/notes/scalars.mjs) and [Rust echo handler](examples/notes/examples/scalars.rs) in the Notes checks.

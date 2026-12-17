@@ -24,6 +24,8 @@ jobs:
           test "$offline" = "$compiler"
           echo "FLATC=$compiler" >> "$GITHUB_ENV"
       - run: sh examples/notes/check.sh --browser
+      - name: Run seeded load and compare performance with the reference host
+        run: sh examples/notes/perf/check.sh
       - name: Check Rust wire fixtures
         run: cargo test --locked -p flat-rpc-core
       - name: Check server events with and without tracing

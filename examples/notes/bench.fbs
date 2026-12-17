@@ -1,0 +1,4 @@
+namespace bench;
+table Child { label:string (required); }
+table Sample { label:string (required); child:Child; values:[int]; }
+rpc_service Echo { RoundTrip(Sample):Sample; }
