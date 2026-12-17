@@ -54,14 +54,14 @@ assert.equal(calls, sent);
 console.log("Scalar and byte round trips passed");
 
 const empty = { color: 3, origin: null, caption: null, shape: null, points: null,
-  labels: null, tags: null, sizes: null, colors: null, line: null, ids: null, flags: null };
+  labels: null, tags: null, sizes: null, colors: null, line: null, ids: null, flags: null, children: null };
 assert.deepEqual(await echo.draw({}), empty);
 assert.deepEqual(await echo.draw({ ...empty, points: [], labels: [], tags: [], sizes: [], colors: [] }),
   { ...empty, points: [], labels: [], tags: [], sizes: [], colors: [] });
 const origin = { x: -123, y: 456 };
 const caption = { message: "one" };
 for (const shape of [null, { type: "Text", value: caption }, { type: "Dot", value: { point: origin } }]) {
-  const request = { line: { start: origin, end: { x: 4, y: 6 } }, ids: [0n, 9007199254740993n], flags: [true, false],
+  const request = { children: null, line: { start: origin, end: { x: 4, y: 6 } }, ids: [0n, 9007199254740993n], flags: [true, false],
     color: 0, origin, caption, shape, points: [origin, { x: 7, y: -3 }],
     labels: [caption, { message: "two" }], tags: ["", "α"], sizes: [1, -2], colors: [3, 0] };
   assert.deepEqual(await echo.draw(request), request);
@@ -79,5 +79,5 @@ const corrupt = createClient(async (_, bytes) => {
   new DataView(view.buffer).setUint32(view.byteOffset - 4, bytes.length + 1, true);
   return bytes;
 });
-await assert.rejects(corrupt.echo.draw({ sizes: [1] }), RangeError);
+await assert.rejects(corrupt.echo.draw({ sizes: [1] }), { code: "InvalidResponse" });
 console.log("Compound round trips passed");

@@ -11,9 +11,9 @@ test("two browser clients multiplex Notes calls independently", { timeout: 30000
   const bundle = await build({
     stdin: {
       contents: `
-        export { connectWebSocket } from "../../packages/flat-rpc/src/websocket.ts";
+        export { connectWebSocket } from "flat-rpc/websocket";
         export { createClient, createNotesClient } from "./generated/rpc.ts";
-        export { RpcError } from "../../packages/flat-rpc/src/client.ts";
+        export { RpcError } from "flat-rpc";
       `,
       resolveDir: process.cwd(),
     },

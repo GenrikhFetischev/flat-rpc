@@ -41,6 +41,7 @@ table Drawing {
   line:Segment;
   ids:[ulong];
   flags:[bool];
+  children:[Drawing];
 }
 rpc_service Echo {
   RoundTrip(Sample):Sample;

@@ -50,7 +50,7 @@ try {
 
 The generated `createClient` shares one call function and interceptor chain across all services. Methods accept plain objects and optional `signal` and `timeoutMs` settings. Omitted fields keep their schema defaults. Generated readers return plain objects and copy byte vectors into independent arrays. The safe API preserves the original error as `unknown` because a custom transport or interceptor may throw any value. Narrow it with `instanceof RpcError` for RPC details.
 
-The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Application response verification, host authentication and TLS are outside this example.
+The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Host authentication and TLS are outside this example.
 
 ## Scalar and byte mappings
 
@@ -66,7 +66,7 @@ The [scalar schema](tests/integration/scalars/schema.fbs) runs through a [genera
 | Required `[ubyte]` | `Uint8Array` | `Vec<u8>` |
 | Nullable strings, byte vectors and optional scalars | Value or `null` | `Option<T>` |
 
-Omitting a scalar uses the schema default. An omitted nullable field reads back as `null`. Empty strings and empty byte arrays remain distinct from null. The generated client rejects missing required fields and wrong input types with `TypeError` before sending. Fractional integers, integer overflow and non-finite floating point values reject with `RangeError`. Float values round to single precision on the wire. These checks cover outgoing inputs. Use trusted responses until incoming payload verification is complete.
+Omitting a scalar uses the schema default. An omitted nullable field reads back as `null`. Empty strings and empty byte arrays remain distinct from null. The generated client rejects missing required fields and wrong input types with `TypeError` before sending. Fractional integers, integer overflow and non-finite floating point values reject with `RangeError`. Float values round to single precision on the wire.
 
 ## Compound payloads
 
@@ -88,7 +88,15 @@ const drawing = await client.echo.draw({
 if (drawing.shape?.type === "Dot") console.log(drawing.shape.value.point);
 ```
 
-The current RPC subset excludes fixed-length arrays, bit flags, 64-bit enums, vectors of unions, non-table union variants, streaming and custom RPC attributes. The compiler checks these before publishing bindings when the schema metadata is available. The generated vector reader rejects impossible lengths larger than the response buffer. Full verification of untrusted responses remains pending.
+The current RPC subset excludes fixed-length arrays, bit flags, 64-bit enums, vectors of unions, non-table union variants, streaming and custom RPC attributes. The compiler checks these before publishing bindings when the schema metadata is available.
+
+### Incoming payloads
+
+Generated TypeScript bindings import `flat-rpc/verify` alongside `flatbuffers`. Build the local runtime with `npm ci && npm test` at the repository root. The [Notes example](examples/notes/check.sh) links and builds the private package automatically.
+
+Rust rejects malformed requests with `InvalidRequest` before calling the handler. TypeScript rejects malformed success payloads with `InvalidResponse` before unpacking. Other calls on the connection can continue. Both peers check offsets, lengths, required fields, UTF-8 and union tags. They limit traversal to 64 nested records, 65,536 record visits, 1,048,576 field visits, 262,144 non-byte vector elements and 8 MiB of cumulative spans. Repeated references count each time they are read.
+
+Verification checks structure. For example, an empty Drawing can decode as a NoteStatus with its default boolean. Applications must validate domain rules and opaque error details separately. The [verification corpus](examples/notes/verification.mjs) exercises malformed payloads, limits and reproducible mutations.
 
 ## Rust services
 

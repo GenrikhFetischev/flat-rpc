@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { Builder, ByteBuffer } from "flatbuffers";
 import { notes } from "./dist/schema.js";
 import { RpcError, RpcErrorT } from "./dist/errors.js";
-import { decode, encode } from "./dist/wire/wire.js";
+import { decode, encode } from "flat-rpc/wire";
 
 function pack(value) {
   const builder = new Builder();

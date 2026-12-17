@@ -11,6 +11,8 @@ pub fn generate(model: &Model) -> String {
     for (path, alias) in &model.imports {
         writeln!(out, r#"import * as fb{alias} from "./{path}.js";"#).unwrap();
     }
+    let layout = super::layout::Layout::new(&model.outputs);
+    layout.typescript(&mut out);
     out.push_str(include_str!("client.ts.txt"));
     if model
         .outputs
@@ -50,12 +52,14 @@ function readVector<T>(buffer: ByteBuffer, length: number, read: (index: number)
             let res = &method.response.ts;
             let table = &method.response.name;
             let response = binding_id(res);
+            let index = layout.index(res);
             writeln!(safe, "        {key}: safe(service{i}.{key}),").unwrap();
             writeln!(out, r#"    async {key}(request: Input_{req}, options?: CallOptions): Promise<Output_{response}> {{
       const builder = new Builder();
       builder.finish(build_{req}(builder, request));
       const bytes = await invoke("{route}", builder.asUint8Array(), options);
-      const response = {res}.getRootAs{table}(new ByteBuffer(bytes));
+      const checked = verifyResponse(bytes, responses, {index});
+      const response = {res}.getRootAs{table}(new ByteBuffer(checked));
       return read_{response}(response);
     }},"#).unwrap();
         }

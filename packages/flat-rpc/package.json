@@ -5,10 +5,16 @@
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "scripts": {
-    "test": "tsc --strict --module nodenext --target es2022 --outDir dist src/websocket.ts && node --test --test-timeout=5000 test/*.test.mjs"
+    "test": "tsc --strict --module nodenext --target es2022 --outDir dist --declaration src/websocket.ts src/verify.ts && node --test --test-timeout=5000 test/*.test.mjs"
   },
   "devDependencies": {
     "flatbuffers": "25.9.23",
     "typescript": "7.0.2"
+  },
+  "exports": {
+    ".": "./dist/client.js",
+    "./websocket": "./dist/websocket.js",
+    "./wire": "./dist/wire.js",
+    "./verify": "./dist/verify.js"
   }
 }
