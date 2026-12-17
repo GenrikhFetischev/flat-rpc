@@ -129,4 +129,30 @@ test("two browser clients multiplex Notes calls independently", { timeout: 30000
   assert.deepEqual(disconnected, [["Disconnected", true], ["Disconnected", true]]);
   assert.equal(traces[1].length, 2);
   assert.deepEqual(traces[1][0].sent.map(([id]) => id), [1, 2, 3, 4, 5, 6, 7, 8]);
+
+  const start = traces[0].length;
+  const recovery = await pages[0].evaluate(async addr => {
+    const reopened = Promise.withResolvers();
+    let opens = 0;
+    const client = await rpc.connectWebSocket("ws://" + addr, {
+      reconnect: { maxAttempts: 2 },
+      onStateChange(state) {
+        if (state === "open" && ++opens === 2) reopened.resolve();
+      },
+    });
+    const counter = method => rpc.createNotesClient((_, body) =>
+      client.call("test.Counter." + method, body)).get({ key: "writes" });
+    const failure = e => [e.code, e.outcomeUnknown];
+    const lost = await counter("Write").catch(failure);
+    const offline = await counter("Read").catch(failure);
+    await reopened.promise;
+    const count = (await counter("Read")).text;
+    client.close();
+    return [lost, offline, count];
+  }, addr);
+  assert.deepEqual(recovery, [["Disconnected", true], ["Disconnected", false], "1"]);
+  assert.deepEqual(traces[0].slice(start), [
+    { sent: [[1, "test.Counter.Write"]], received: [] },
+    { sent: [[1, "test.Counter.Read"]], received: [1] },
+  ]);
 });

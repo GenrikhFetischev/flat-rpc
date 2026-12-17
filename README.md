@@ -38,7 +38,7 @@ try {
 }
 ```
 
-The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Application response verification, host authentication, TLS and reconnect policy are outside this example.
+The [test listener](examples/notes/examples/websocket.rs) deliberately holds the first Get per connection until Exists completes. The [browser test](examples/notes/browser.mjs) checks reply order, error recovery, local cancellation, disconnect, opt-in recovery after a committed write and isolation from malformed messages. This is a headless integration fixture with a trusted loopback server. Application response verification, host authentication and TLS are outside this example.
 
 ## Generate adapters
 

@@ -7,7 +7,7 @@ use flat_rpc_server::{Failure, Limits};
 use flat_rpc_websocket::{accept, ErrorResponse, Request, Response};
 use rpc::{Notes, RpcError};
 use schema::notes::{NoteKeyT, NoteStatusT, NoteT};
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 use tokio::{net::TcpListener, sync::Notify, task::LocalSet};
 
 #[derive(Default)]
@@ -46,9 +46,11 @@ async fn main() -> std::io::Result<()> {
     println!("{addr}");
     LocalSet::new()
         .run_until(async {
+            let writes = Rc::new(Cell::new(0u32));
             loop {
                 let (stream, _) = listener.accept().await?;
                 let origin = origin.clone();
+                let writes = writes.clone();
                 tokio::task::spawn_local(async move {
                     let store = Store::default();
                     let policy = move |request: &Request, response: Response| {
@@ -64,7 +66,24 @@ async fn main() -> std::io::Result<()> {
                             Err(denied)
                         }
                     };
-                    let _ = accept(stream, policy, Limits::default(), async |route, data| {
+                    let committed = Notify::new();
+                    let session = accept(stream, policy, Limits::default(), async |route, data| {
+                        // Test-only counter routes reuse the NoteKey and Note payloads.
+                        if matches!(route, "test.Counter.Write" | "test.Counter.Read") {
+                            flatbuffers::root::<schema::notes::NoteKey>(data)
+                                .map_err(|_| Failure::InvalidRequest)?;
+                            if route == "test.Counter.Write" {
+                                writes.set(writes.get() + 1);
+                                committed.notify_one();
+                                return std::future::pending().await;
+                            }
+                            let mut result = NoteT::default();
+                            result.text = Some(writes.get().to_string());
+                            let mut builder = flatbuffers::FlatBufferBuilder::new();
+                            let offset = result.pack(&mut builder);
+                            builder.finish(offset, None);
+                            return Ok(builder.finished_data().to_vec());
+                        }
                         rpc::dispatch_notes(&store, route, data)
                             .await
                             .map_err(|err| match err {
@@ -74,8 +93,12 @@ async fn main() -> std::io::Result<()> {
                                     Failure::Application(1000, message)
                                 }
                             })
-                    })
-                    .await;
+                    });
+                    // Drop the socket after committing, before any reply can be sent.
+                    tokio::select! {
+                        _ = session => {},
+                        _ = committed.notified() => {},
+                    }
                 });
             }
         })
