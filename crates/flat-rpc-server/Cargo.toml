@@ -9,3 +9,8 @@ license = "MIT OR Apache-2.0"
 flat-rpc-core = { path = "../flat-rpc-core" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
+tracing = { version = "0.1", optional = true, default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+tokio = { version = "1", features = ["rt"] }

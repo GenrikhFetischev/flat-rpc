@@ -26,6 +26,10 @@ jobs:
       - run: sh examples/notes/check.sh --browser
       - name: Check Rust wire fixtures
         run: cargo test --locked -p flat-rpc-core
+      - name: Check server events with and without tracing
+        run: |
+          cargo test --locked -p flat-rpc-server --test observability
+          cargo test --locked -p flat-rpc-server --features tracing --test observability
   typescript:
     runs-on: ubuntu-24.04
     steps:
