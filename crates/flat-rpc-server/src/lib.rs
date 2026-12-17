@@ -1,5 +1,6 @@
 //! Transport-independent unary server. Run one serve future per connection.
 mod router;
+pub mod verify;
 use flat_rpc_core::{encode_error, Frame, Kind, DEFAULT_LIMIT};
 use futures_util::{
     stream::{self, FuturesUnordered},

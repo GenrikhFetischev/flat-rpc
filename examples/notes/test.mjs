@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createNotesClient } from "./dist/rpc.js";
 import { createClient } from "./dist/services/rpc.js";
-import { createConnection } from "./dist/wire/client.js";
-import { encode, decode } from "./dist/wire/wire.js";
+import { createConnection, RpcError } from "flat-rpc";
+import { encode, decode } from "flat-rpc/wire";
 
 async function call(route, input) {
   const result = spawnSync("./target/debug/notes-server", [route], { input });
@@ -51,5 +51,16 @@ for (const frame of sent.reverse()) {
 }
 assert.deepEqual(await active, { text: "notes.Notes.Get" });
 assert.deepEqual(await archived, { ok: true, value: { text: "notes.Archive.Get" } });
+const broken = client.safe.archive.get(key);
+const healthy = client.notes.get(key);
+connection.receive(encode({ kind: "success", id: 3, body: Uint8Array.of(1, 2, 3) }));
+const failure = await broken;
+assert.equal(failure.ok, false);
+assert.ok(failure.error instanceof RpcError);
+assert.equal(failure.error.code, "InvalidResponse");
+const valid = new Builder();
+valid.finish(new NoteT("ok").pack(valid));
+connection.receive(encode({ kind: "success", id: 4, body: valid.asUint8Array() }));
+assert.deepEqual(await healthy, { text: "ok" });
 connection.close();
 console.log("Notes RPC round trips passed");

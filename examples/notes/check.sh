@@ -16,14 +16,15 @@ target/debug/flat-rpc generate tests/services/notes.fbs --rust "$out/services" -
 "$flatc" --rust --ts --gen-object-api -o "$out" protocol/schemas/errors.fbs
 cd "$dir"
 npm ci --ignore-scripts --no-audit --no-fund
+wire=../../packages/flat-rpc
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --declaration --outDir "$wire/dist" "$wire/src/websocket.ts" "$wire/src/verify.ts"
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/schema.ts generated/rpc.ts generated/services/rpc.ts generated/scalars/rpc.ts generated/comparison.ts generated/errors.ts
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --noEmit consumer.ts
-wire=../../packages/flat-rpc/src
-node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/client.ts"
 cargo build --locked --bins --example repack --example scalars
-cargo test --locked --test frames --test dispatch --test services --test context --test generation
+cargo test --locked --example scalars --test frames --test dispatch --test services --test context --test generation
 node test.mjs
 node scalars.mjs
+node verification.mjs
 node compare.mjs
 node conformance.mjs
 if [ "$browser" = "--browser" ]; then

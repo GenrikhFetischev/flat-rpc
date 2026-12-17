@@ -1,1 +1,13 @@
-{"private":true,"type":"module","dependencies":{"flatbuffers":"25.9.23"},"devDependencies":{"esbuild":"0.28.2","playwright":"1.66.0","typescript":"7.0.2"}}
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "flatbuffers": "25.9.23",
+    "flat-rpc": "file:../../packages/flat-rpc"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "typescript": "7.0.2"
+  }
+}

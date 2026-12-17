@@ -21,7 +21,7 @@ const remoteCodes = new Map<number, Code>([
 ] as const);
 
 type Code = "Disconnected" | "Protocol" | "IdExhausted" | "Capacity" | "Aborted"
-  | "Timeout" | "InvalidTimeout" | "InvalidRequest" | "Application"
+  | "Timeout" | "InvalidTimeout" | "InvalidRequest" | "InvalidResponse" | "Application"
   | "UnknownMethod" | "Overloaded" | "Internal" | "RemoteUnknown";
 
 export class RpcError extends Error {

@@ -12,6 +12,8 @@ pub struct Model {
 
 #[derive(Default)]
 pub struct Payload {
+    pub size: usize,
+    pub align: usize,
     pub fields: Vec<Field>,
     pub inline: bool,
 }
@@ -254,6 +256,16 @@ fn payload(
         Payload {
             fields: fields.into_iter().map(|(_, f)| f).collect(),
             inline: obj.is_struct(),
+            size: if obj.is_struct() {
+                obj.bytesize() as usize
+            } else {
+                0
+            },
+            align: if obj.is_struct() {
+                obj.minalign() as usize
+            } else {
+                4
+            },
         },
     );
     Ok(binding)
