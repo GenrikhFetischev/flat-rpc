@@ -8,9 +8,9 @@ The first audience is a team that owns both ends of a long-lived connection. The
 
 ## Implementation status
 
-[Research and version choices](docs/research.md) led to a change in sequence. We exercised the binary schema path before investing in the legacy generator. The [notes fixture](examples/notes) now compiles both targets and runs unary calls over process pipes. The [wire conformance test](examples/notes/conformance.mjs) exercises both codecs over stdin and stdout. The shared connection, browser demo, and release milestones remain open.
+[Research and version choices](docs/research.md) led to a change in sequence. We exercised the binary schema path before investing in the legacy generator. The [notes fixture](examples/notes) now compiles both targets and runs unary calls over process pipes. The [wire conformance test](examples/notes/conformance.mjs) exercises both codecs over stdin and stdout. The [browser test](examples/notes/browser.mjs) now runs two clients against the Rust listener over persistent WebSockets.
 
-**Next change** — Implement client call correlation and bounded server dispatch against the v1 codecs. Before choosing a WebSocket executor, test whether handler futures must be Send. Then replace the process adapter with one shared socket and test reversed replies, cancellation and disconnects.
+**Next change** — Add opt-in reconnection without replaying writes. Test disconnect during a committed write and ignore stale callbacks from previous connections.
 
 ## The demo that drives the work
 

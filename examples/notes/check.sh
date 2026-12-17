@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
+browser=${1:-}
 flatc=${FLATC:-flatc}
 if [ "$("$flatc" --version)" != "flatc version 26.12.11" ]; then
   echo "Expected flatc 26.12.11 on PATH or in FLATC" >&2
@@ -40,3 +41,10 @@ cargo test --locked --test frames --test dispatch
 node test.mjs
 node compare.mjs
 node conformance.mjs
+if [ "$browser" = "--browser" ]; then
+  cargo build --locked --example websocket
+  if [ -z "${BROWSER_CHANNEL:-}" ]; then
+    node_modules/.bin/playwright install --only-shell chromium
+  fi
+  node --test browser.mjs
+fi

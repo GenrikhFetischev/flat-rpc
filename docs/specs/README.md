@@ -1,6 +1,6 @@
 # Unary RPC preview
 
-**Design targets.** These specs describe upcoming work. The current [notes test](../../examples/notes/test.mjs) starts a separate process for each call. Our next release should support one browser talking to one Rust server over a persistent WebSocket.
+**Design targets.** These specs describe upcoming work. The [process test](../../examples/notes/test.mjs) checks serialization. The [browser test](../../examples/notes/browser.mjs) exercises two persistent client connections against the same Rust listener.
 
 ## Agreed scope
 

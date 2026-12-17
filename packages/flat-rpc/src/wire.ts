@@ -23,7 +23,7 @@ function validate(frame: Frame): void {
   }
 }
 
-export function encode(frame: Frame, limit = defaultLimit): Uint8Array {
+export function encode(frame: Frame, limit = defaultLimit): Uint8Array<ArrayBuffer> {
   check(Number.isSafeInteger(limit) && frame.body.length <= limit);
   validate(frame);
   const route = frame.route ?? "";

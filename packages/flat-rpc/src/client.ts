@@ -2,7 +2,7 @@ import { verifyError } from "./error-body.js";
 import { decode, encode } from "./wire.js";
 
 export interface Transport {
-  send(bytes: Uint8Array): void | Promise<void>;
+  send(bytes: Uint8Array<ArrayBuffer>): void | Promise<void>;
   close(): void;
   readonly bufferedAmount: number;
 }
@@ -73,7 +73,7 @@ export function createConnection(transport: Transport, options: ConnectionOption
       }
       if (pending.size >= maxPending) throw new RpcError("Capacity");
       const id = next;
-      let bytes: Uint8Array;
+      let bytes: Uint8Array<ArrayBuffer>;
       try {
         bytes = encode({ kind: "request", route, id, body }, maxFrameBytes);
       } catch {
