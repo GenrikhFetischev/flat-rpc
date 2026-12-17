@@ -1,0 +1,8 @@
+include "keys.fbs";
+namespace notes;
+table Note { text:string; }
+rpc_service Notes {
+  Get(shared.keys.NoteKey):Note;
+  Preview(shared.keys.NoteKey):Note;
+}
+rpc_service Archive { Get(shared.keys.NoteKey):Note; }
