@@ -1,0 +1,2 @@
+namespace shared.keys;
+table NoteKey { key:string; }

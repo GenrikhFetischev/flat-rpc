@@ -45,12 +45,12 @@ The [test listener](examples/notes/examples/websocket.rs) deliberately holds the
 From examples/notes with the CLI built, run
 
 ```sh
-flatc -b --schema -o generated schema.fbs
-flatc --rust --ts --gen-object-api -o generated schema.fbs
+flatc -b --schema --bfbs-builtins -o generated schema.fbs
+flatc --gen-all --rust --ts --gen-object-api -o generated schema.fbs
 ../../target/debug/flat-rpc -i generated/schema.bfbs -s server -l rust -o generated/rpc.rs
 ../../target/debug/flat-rpc -i generated/schema.bfbs -s client -l ts -o generated/rpc.ts
 ```
 
-Use schema.fbs, a single lowercase namespace distinct from the filename, and local request and response tables. Expose the Rust bindings under crate::schema. Direct .fbs input still selects the legacy union protocol. The two paths are wire-incompatible.
+Use lowercase namespaces for payload tables. For tables without a namespace, name the entry file schema.fbs. Use --gen-all for included types and --bfbs-builtins to preserve streaming attributes for validation. The generator cannot detect attributes stripped from prebuilt BFBS. Expose the Rust bindings under crate::schema. Direct .fbs input still selects the legacy union protocol. The two paths are wire-incompatible.
 
 See the [research](docs/research.md) and [implementation roadmap](ROADMAP.md).
