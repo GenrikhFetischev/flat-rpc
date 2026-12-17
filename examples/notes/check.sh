@@ -37,7 +37,7 @@ for target in server:rust:rs client:ts:ts; do
 done
 cd "$dir"
 npm ci --ignore-scripts --no-audit --no-fund
-node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts generated/services/rpc.ts generated/comparison.ts generated/errors.ts
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/schema.ts generated/rpc.ts generated/services/rpc.ts generated/comparison.ts generated/errors.ts
 wire=../../packages/flat-rpc/src
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/wire.ts"
 cargo build --locked --bins --example repack
