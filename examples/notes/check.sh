@@ -10,18 +10,20 @@ dir=examples/notes
 out=$dir/generated
 target/debug/flat-rpc generate --config "$dir/flat-rpc.toml"
 target/debug/flat-rpc generate "$dir/schema.fbs" --rust "$out/rpc.rs" --ts "$out/rpc.ts" --check
+target/debug/flat-rpc generate tests/integration/scalars/schema.fbs --rust "$out/scalars" --ts "$out/scalars"
 target/debug/flat-rpc generate tests/services/notes.fbs --rust "$out/services" --ts "$out/services"
 "$flatc" --ts -o "$out" "$dir/comparison.fbs"
 "$flatc" --rust --ts --gen-object-api -o "$out" protocol/schemas/errors.fbs
 cd "$dir"
 npm ci --ignore-scripts --no-audit --no-fund
-node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/schema.ts generated/rpc.ts generated/services/rpc.ts generated/comparison.ts generated/errors.ts
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/schema.ts generated/rpc.ts generated/services/rpc.ts generated/scalars/rpc.ts generated/comparison.ts generated/errors.ts
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --noEmit consumer.ts
 wire=../../packages/flat-rpc/src
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --rootDir "$wire" --outDir dist/wire "$wire/client.ts"
-cargo build --locked --bins --example repack
+cargo build --locked --bins --example repack --example scalars
 cargo test --locked --test frames --test dispatch --test services --test context --test generation
 node test.mjs
+node scalars.mjs
 node compare.mjs
 node conformance.mjs
 if [ "$browser" = "--browser" ]; then

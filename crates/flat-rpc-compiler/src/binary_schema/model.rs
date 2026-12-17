@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 pub struct Model {
     pub source_files: Vec<String>,
     pub services: Vec<Service>,
+    pub outputs: BTreeMap<String, Vec<Field>>,
     pub inputs: BTreeMap<String, Vec<Field>>,
     pub imports: BTreeMap<String, usize>,
 }
@@ -14,6 +15,8 @@ pub struct Field {
     pub required: bool,
     pub nested: Option<String>,
     pub vector: bool,
+    pub kind: reflection::BaseType,
+    pub optional: bool,
 }
 
 pub struct Service {
@@ -113,20 +116,20 @@ fn table(
     })
 }
 
-fn input(
+fn payload(
     obj: reflection::Object<'_>,
     schema: reflection::Schema<'_>,
     route: &str,
     imports: &mut BTreeMap<String, usize>,
-    inputs: &mut BTreeMap<String, Vec<Field>>,
+    tables: &mut BTreeMap<String, Vec<Field>>,
 ) -> Result<Table, String> {
     use reflection::BaseType;
-    let request = table(obj, route, imports)?;
-    if inputs.contains_key(&request.ts) {
-        return Ok(request);
+    let binding = table(obj, route, imports)?;
+    if tables.contains_key(&binding.ts) {
+        return Ok(binding);
     }
     // Register before descending so recursive tables share one converter.
-    inputs.insert(request.ts.clone(), Vec::new());
+    tables.insert(binding.ts.clone(), Vec::new());
     let mut fields = Vec::new();
     let mut names = std::collections::BTreeSet::new();
     for field in obj.fields().iter().filter(|f| !f.deprecated()) {
@@ -138,7 +141,7 @@ fn input(
             if index >= schema.objects().len() {
                 return Err(format!("unresolved table for {route}: {}", field.name()));
             }
-            Some(input(schema.objects().get(index), schema, route, imports, inputs)?.ts)
+            Some(payload(schema.objects().get(index), schema, route, imports, tables)?.ts)
         } else {
             None
         };
@@ -153,15 +156,17 @@ fn input(
                 required: field.required(),
                 nested,
                 vector,
+                kind,
+                optional: field.optional(),
             },
         ));
     }
     fields.sort_by_key(|(id, _)| *id);
-    inputs.insert(
-        request.ts.clone(),
+    tables.insert(
+        binding.ts.clone(),
         fields.into_iter().map(|(_, f)| f).collect(),
     );
-    Ok(request)
+    Ok(binding)
 }
 
 pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
@@ -178,6 +183,7 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
     declarations.sort_by_key(|s| s.name());
     let mut services = Vec::new();
     let mut inputs = BTreeMap::new();
+    let mut outputs = BTreeMap::new();
     let mut imports = BTreeMap::new();
     let mut names = BTreeMap::new();
     let mut clients = BTreeMap::new();
@@ -240,8 +246,8 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
                 }
             }
             methods.push(Method {
-                request: input(call.request(), schema, &route, &mut imports, &mut inputs)?,
-                response: table(call.response(), &route, &mut imports)?,
+                request: payload(call.request(), schema, &route, &mut imports, &mut inputs)?,
+                response: payload(call.response(), schema, &route, &mut imports, &mut outputs)?,
                 route,
                 rust,
                 ts,
@@ -266,5 +272,6 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
         services,
         imports,
         inputs,
+        outputs,
     })
 }

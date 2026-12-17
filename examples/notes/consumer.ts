@@ -1,3 +1,4 @@
+import { createClient as scalarClient } from "./generated/scalars/rpc.js";
 import { createClient, createArchiveClient, type Unary } from "./generated/services/rpc.js";
 import { createClient as createNotes } from "./generated/rpc.js";
 
@@ -22,4 +23,23 @@ export async function nested(call: Unary) {
   // @ts-expect-error Scope requires a label.
   await notes.preview({ scope: {} });
   return notes.preview({ scope: { label: "team" } });
+}
+
+
+export async function scalars(call: Unary) {
+  const echo = scalarClient(call).echo;
+  const input = { label: "", data: new Uint8Array() };
+  const result = await echo.roundTrip({ ...input, unsigned: 9007199254740993n, extra: null });
+  const label: string = result.label;
+  const data: Uint8Array = result.data;
+  const extra: Uint8Array | null = result.extra;
+  const signed: bigint = result.signed;
+  const optional: number | null = result.optionalCount;
+  // @ts-expect-error Required bytes cannot be omitted.
+  await echo.roundTrip({ label });
+  // @ts-expect-error Byte vectors accept Uint8Array.
+  await echo.roundTrip({ label, data: [1, 2] });
+  // @ts-expect-error A number would lose precision.
+  await echo.roundTrip({ ...input, signed: 123 });
+  return { label, data, signed, optional, extra };
 }
