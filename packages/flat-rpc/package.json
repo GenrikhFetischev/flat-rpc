@@ -1,0 +1,14 @@
+{
+  "name": "flat-rpc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "test": "tsc --strict --module nodenext --target es2022 --outDir dist src/wire.ts && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "flatbuffers": "25.9.23",
+    "typescript": "7.0.2"
+  }
+}

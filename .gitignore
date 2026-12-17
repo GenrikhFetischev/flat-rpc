@@ -3,3 +3,4 @@ target
 /examples/notes/generated/
 /examples/notes/dist/
 node_modules/
+/packages/flat-rpc/dist/
