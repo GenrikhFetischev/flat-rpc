@@ -3,11 +3,15 @@ mod rpc;
 #[path = "../generated/scalars/schema_generated.rs"]
 mod schema;
 use flat_rpc_server::{CallContext, Failure, Server};
-use schema::scalars::SampleT;
+use schema::scalars::{DrawingT, SampleT};
 use std::io::{Read, Write};
 
 struct Echo;
 impl rpc::Echo for Echo {
+    async fn draw(&self, _: &CallContext, drawing: DrawingT) -> Result<DrawingT, Failure> {
+        Ok(drawing)
+    }
+
     async fn round_trip(&self, _: &CallContext, sample: SampleT) -> Result<SampleT, Failure> {
         let _: &Vec<u8> = &sample.data;
         let _: &Option<Vec<u8>> = &sample.extra;
@@ -25,7 +29,7 @@ async fn main() {
     std::io::stdin().read_to_end(&mut bytes).unwrap();
     let ctx = CallContext::new(
         1,
-        "scalars.Echo.RoundTrip",
+        std::env::args().nth(1).unwrap(),
         Default::default(),
         std::time::Instant::now() + server.limits().timeout,
     );

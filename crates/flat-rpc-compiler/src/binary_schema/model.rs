@@ -5,12 +5,28 @@ use std::collections::BTreeMap;
 pub struct Model {
     pub source_files: Vec<String>,
     pub services: Vec<Service>,
-    pub outputs: BTreeMap<String, Vec<Field>>,
-    pub inputs: BTreeMap<String, Vec<Field>>,
+    pub outputs: BTreeMap<String, Payload>,
+    pub inputs: BTreeMap<String, Payload>,
     pub imports: BTreeMap<String, usize>,
 }
 
+#[derive(Default)]
+pub struct Payload {
+    pub fields: Vec<Field>,
+    pub inline: bool,
+}
+
+pub struct Variant {
+    pub tag: i64,
+    pub name: String,
+    pub table: String,
+}
+
 pub struct Field {
+    pub inline: bool,
+    pub offset: u16,
+    pub variants: Vec<Variant>,
+    pub enum_values: Vec<i64>,
     pub name: String,
     pub required: bool,
     pub nested: Option<String>,
@@ -76,12 +92,6 @@ fn table(
     route: &str,
     imports: &mut BTreeMap<String, usize>,
 ) -> Result<Table, String> {
-    if obj.is_struct() {
-        return Err(format!(
-            "{route} expects a table, found struct {}",
-            obj.name()
-        ));
-    }
     let (namespace, name) = obj.name().rsplit_once('.').unwrap_or(("", obj.name()));
     if !rust_ident(name) || !obj.name().split('.').all(ident) {
         return Err(format!("invalid table name {} for {route}", obj.name()));
@@ -121,7 +131,7 @@ fn payload(
     schema: reflection::Schema<'_>,
     route: &str,
     imports: &mut BTreeMap<String, usize>,
-    tables: &mut BTreeMap<String, Vec<Field>>,
+    tables: &mut BTreeMap<String, Payload>,
 ) -> Result<Table, String> {
     use reflection::BaseType;
     let binding = table(obj, route, imports)?;
@@ -129,20 +139,93 @@ fn payload(
         return Ok(binding);
     }
     // Register before descending so recursive tables share one converter.
-    tables.insert(binding.ts.clone(), Vec::new());
+    tables.insert(binding.ts.clone(), Payload::default());
     let mut fields = Vec::new();
     let mut names = std::collections::BTreeSet::new();
     for field in obj.fields().iter().filter(|f| !f.deprecated()) {
         let ty = field.type_();
         let vector = ty.base_type() == BaseType::Vector;
         let kind = if vector { ty.element() } else { ty.base_type() };
-        let nested = if kind == BaseType::Obj {
-            let index = ty.index() as usize;
+        let location = format!("{route}: {}.{}", obj.name(), field.name());
+        if matches!(kind, BaseType::Array | BaseType::Vector64) {
+            return Err(format!(
+                "{location}: unsupported fixed array or 64-bit vector"
+            ));
+        }
+        if vector && matches!(kind, BaseType::UType | BaseType::Union) {
+            return Err(format!("{location}: unsupported vector of unions"));
+        }
+        if kind == BaseType::UType {
+            // Expose the discriminator and payload as one tagged union.
+            continue;
+        }
+        let object = |index: i32| {
+            let index = index as usize;
             if index >= schema.objects().len() {
-                return Err(format!("unresolved table for {route}: {}", field.name()));
+                return Err(format!("{location}: unresolved table"));
             }
-            Some(payload(schema.objects().get(index), schema, route, imports, tables)?.ts)
+            Ok(schema.objects().get(index))
+        };
+        let mut inline = false;
+        let mut variants = Vec::new();
+        let mut enum_values = Vec::new();
+        let nested = if kind == BaseType::Obj {
+            let child = object(ty.index())?;
+            inline = child.is_struct();
+            Some(payload(child, schema, route, imports, tables)?.ts)
         } else {
+            if ty.index() >= 0 || kind == BaseType::Union {
+                let index = ty.index() as usize;
+                if index >= schema.enums().len() {
+                    return Err(format!("{location}: unresolved enum"));
+                }
+                let enumeration = schema.enums().get(index);
+                if enumeration
+                    .attributes()
+                    .is_some_and(|attrs| attrs.iter().any(|a| a.key() == "bit_flags"))
+                {
+                    return Err(format!(
+                        "{location}: unsupported bit_flags enum {}",
+                        enumeration.name()
+                    ));
+                }
+                if matches!(kind, BaseType::Long | BaseType::ULong) {
+                    return Err(format!(
+                        "{location}: unsupported 64-bit enum {}",
+                        enumeration.name()
+                    ));
+                }
+                for item in enumeration.values() {
+                    if kind != BaseType::Union {
+                        enum_values.push(item.value());
+                        continue;
+                    }
+                    if item.value() == 0 {
+                        continue;
+                    }
+                    let ty = item
+                        .union_type()
+                        .filter(|ty| ty.base_type() == BaseType::Obj)
+                        .ok_or_else(|| {
+                            format!("{location}: unsupported union variant {}", item.name())
+                        })?;
+                    let child = object(ty.index())?;
+                    if child.is_struct() || !ident(item.name()) {
+                        return Err(format!(
+                            "{location}: unsupported union variant {}",
+                            item.name()
+                        ));
+                    }
+                    variants.push(Variant {
+                        name: item.name().into(),
+                        tag: item.value(),
+                        table: payload(child, schema, route, imports, tables)?.ts,
+                    });
+                }
+                if kind == BaseType::Union && variants.is_empty() {
+                    return Err(format!("{location}: empty union"));
+                }
+            }
             None
         };
         let name = ts_segment(field.name()).to_case(Case::Camel);
@@ -153,7 +236,11 @@ fn payload(
             field.id(),
             Field {
                 name,
-                required: field.required(),
+                inline,
+                offset: field.offset(),
+                variants,
+                enum_values,
+                required: field.required() || obj.is_struct(),
                 nested,
                 vector,
                 kind,
@@ -164,7 +251,10 @@ fn payload(
     fields.sort_by_key(|(id, _)| *id);
     tables.insert(
         binding.ts.clone(),
-        fields.into_iter().map(|(_, f)| f).collect(),
+        Payload {
+            fields: fields.into_iter().map(|(_, f)| f).collect(),
+            inline: obj.is_struct(),
+        },
     );
     Ok(binding)
 }
@@ -189,6 +279,9 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
     let mut clients = BTreeMap::new();
     for service in declarations {
         let full = service.name();
+        if let Some(attr) = service.attributes().and_then(|a| a.iter().next()) {
+            return Err(format!("{full}: unsupported RPC attribute {}", attr.key()));
+        }
         let name = full.rsplit('.').next().unwrap();
         let constructor_stem = name.to_case(Case::Snake);
         let client = name
@@ -227,11 +320,11 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
             if route.len() > 255 {
                 return Err(format!("route exceeds 255 bytes: {route}"));
             }
-            if call
-                .attributes()
-                .is_some_and(|attrs| attrs.iter().any(|a| a.key() == "streaming"))
-            {
-                return Err(format!("streaming is unsupported: {route}"));
+            if let Some(attr) = call.attributes().and_then(|a| a.iter().next()) {
+                return Err(format!("{route}: unsupported RPC attribute {}", attr.key()));
+            }
+            if call.request().is_struct() || call.response().is_struct() {
+                return Err(format!("{route} expects table request and response types"));
             }
             let rust = call.name().to_case(Case::Snake);
             let ts = call.name().to_case(Case::Camel);
@@ -260,6 +353,18 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
             client,
             methods,
         });
+    }
+    // flatc also emits declarations that no RPC references.
+    for object in schema.objects() {
+        for field in object.fields() {
+            if field.type_().base_type() == reflection::BaseType::Array {
+                return Err(format!(
+                    "{}.{}: unsupported fixed array",
+                    object.name(),
+                    field.name()
+                ));
+            }
+        }
     }
     let source_files = schema
         .fbs_files()

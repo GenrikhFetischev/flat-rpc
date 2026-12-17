@@ -22,4 +22,27 @@ table Sample {
   extra:[ubyte];
 }
 
-rpc_service Echo { RoundTrip(Sample):Sample; }
+enum Color:ubyte { Red, Blue = 3 }
+struct Point { x:int; y:int; }
+struct Segment { start:Point; end:Point; }
+table Text { message:string (required); }
+table Dot { point:Point (required); }
+union Shape { Text, Dot }
+table Drawing {
+  color:Color = Blue;
+  origin:Point;
+  caption:Text;
+  shape:Shape;
+  points:[Point];
+  labels:[Text];
+  tags:[string];
+  sizes:[int];
+  colors:[Color];
+  line:Segment;
+  ids:[ulong];
+  flags:[bool];
+}
+rpc_service Echo {
+  RoundTrip(Sample):Sample;
+  Draw(Drawing):Drawing;
+}

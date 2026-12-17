@@ -43,3 +43,13 @@ export async function scalars(call: Unary) {
   await echo.roundTrip({ ...input, signed: 123 });
   return { label, data, signed, optional, extra };
 }
+
+export async function drawing(call: Unary) {
+  const echo = scalarClient(call).echo;
+  const { shape } = await echo.draw({ shape: { type: "Dot", value: { point: { x: 1, y: 2 } } } });
+  // @ts-expect-error A Text variant needs a message.
+  await echo.draw({ shape: { type: "Text", value: { point: { x: 1, y: 2 } } } });
+  // @ts-expect-error Inline structs require both coordinates.
+  await echo.draw({ origin: { x: 1 } });
+  return shape?.type === "Text" ? shape.value.message : shape?.value.point.x;
+}

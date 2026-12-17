@@ -68,6 +68,28 @@ The [scalar schema](tests/integration/scalars/schema.fbs) runs through a [genera
 
 Omitting a scalar uses the schema default. An omitted nullable field reads back as `null`. Empty strings and empty byte arrays remain distinct from null. The generated client rejects missing required fields and wrong input types with `TypeError` before sending. Fractional integers, integer overflow and non-finite floating point values reject with `RangeError`. Float values round to single precision on the wire. These checks cover outgoing inputs. Use trusted responses until incoming payload verification is complete.
 
+## Compound payloads
+
+The [Drawing fixture](tests/integration/scalars/schema.fbs) exercises the following mappings through generated TypeScript and Rust bindings.
+
+| FlatBuffers | TypeScript client |
+| --- | --- |
+| Nested table | Plain object, or `null` for an absent optional table |
+| Struct | Object with every member required, including nested structs |
+| Ordinary enum | Numeric value declared by the schema. Unknown outgoing values fail before transmission |
+| Union of tables | Tagged object with `type` and `value`, or `null` for an empty optional union |
+| Vectors of scalars, enums, strings, structs or tables | Arrays in wire order. Optional vectors distinguish `null` from `[]`. Byte vectors use `Uint8Array` |
+
+```ts
+const drawing = await client.echo.draw({
+  shape: { type: "Dot", value: { point: { x: 7, y: -3 } } },
+  tags: ["first", "second"],
+});
+if (drawing.shape?.type === "Dot") console.log(drawing.shape.value.point);
+```
+
+The current RPC subset excludes fixed-length arrays, bit flags, 64-bit enums, vectors of unions, non-table union variants, streaming and custom RPC attributes. The compiler checks these before publishing bindings when the schema metadata is available. The generated vector reader rejects impossible lengths larger than the response buffer. Full verification of untrusted responses remains pending.
+
 ## Rust services
 
 Generated Rust bindings require the `flat-rpc-server` crate alongside `flatbuffers`. Implement the generated trait with a borrowed `CallContext` and typed request. Register the handler with `Server::builder().service(rpc::notes_service(&store)).build()`. The [server guide](crates/flat-rpc-server/README.md) covers typed identity, deadlines and standalone routing. The Notes [process adapter](examples/notes/src/main.rs) and [WebSocket listener](examples/notes/examples/websocket.rs) use the same generated service API.
