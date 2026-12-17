@@ -15,3 +15,5 @@ jobs:
           unzip compiler.zip flatc
           chmod +x flatc
       - run: FLATC=./flatc sh examples/notes/check.sh
+      - name: Check Rust wire fixtures
+        run: FLATC="$PWD/flatc" cargo test --locked -p flat-rpc-core
