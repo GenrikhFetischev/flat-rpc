@@ -41,3 +41,4 @@ jobs:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts
       - run: npm test
+      - run: node --test scripts/*.test.mjs

@@ -212,3 +212,7 @@ sh examples/notes/check.sh --browser
 The [last revision with the handwritten compiler](https://github.com/GenrikhFetischev/flat-rpc/tree/6abf003c1ff0fee3a66850aafe20ca35debb5a4e) is available for recovery. From a clone containing that commit, extract it separately with `git archive --format=zip -o target/legacy-source.zip 6abf003c1ff0fee3a66850aafe20ca35debb5a4e` after creating the target directory. Keep your original schemas and deployed artifacts for rollback.
 
 See the [research](docs/research.md) and [implementation roadmap](ROADMAP.md).
+
+## License
+
+First-party code is available under either the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE), at your option. See the [distribution review](docs/distribution.md) for third-party notices and release prerequisites.
