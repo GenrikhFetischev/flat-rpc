@@ -1,6 +1,6 @@
 [package]
 name = "flat-rpc"
-version = "0.1.0-beta.1"
+version = "0.2.0-alpha.1"
 edition = "2021"
 description = "Rust runtime for flat-rpc with optional WebSocket transport"
 repository = "https://github.com/GenrikhFetischev/flat-rpc"
@@ -18,10 +18,10 @@ rustls = ["client", "websocket", "flat-rpc-websocket/rustls"]
 tracing = ["flat-rpc-server?/tracing"]
 
 [dependencies]
-flat-rpc-core = { version = "=0.1.0-beta.1", path = "../flat-rpc-core" }
-flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server", optional = true }
-flat-rpc-client = { version = "=0.1.0-beta.1", path = "../flat-rpc-client", optional = true }
-flat-rpc-websocket = { version = "=0.1.0-beta.1", path = "../flat-rpc-websocket", default-features = false, optional = true }
+flat-rpc-core = { version = "=0.2.0-alpha.1", path = "../flat-rpc-core" }
+flat-rpc-server = { version = "=0.2.0-alpha.1", path = "../flat-rpc-server", optional = true }
+flat-rpc-client = { version = "=0.2.0-alpha.1", path = "../flat-rpc-client", optional = true }
+flat-rpc-websocket = { version = "=0.2.0-alpha.1", path = "../flat-rpc-websocket", default-features = false, optional = true }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "net", "macros", "time"] }

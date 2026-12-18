@@ -1,6 +1,6 @@
 [package]
 name = "flat-rpc-compiler"
-version = "0.1.0-beta.1"
+version = "0.2.0-alpha.1"
 edition = "2021"
 description = "FlatBuffers schema compiler for flat-rpc bindings"
 repository = "https://github.com/GenrikhFetischev/flat-rpc"
