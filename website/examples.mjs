@@ -29,6 +29,8 @@ export async function examples(page, base) {
       stdio: ["ignore", "pipe", stderr],
       env: {
         ...process.env,
+        // Vite preview sets production mode, but the tagged example needs tsc and Playwright.
+        NODE_ENV: "development",
         CARGO_INSTALL_ROOT: dir,
         PATH: dir + "/bin:" + process.env.PATH,
       },

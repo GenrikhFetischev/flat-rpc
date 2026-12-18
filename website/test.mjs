@@ -6,12 +6,12 @@ import assert from "node:assert/strict";
 const server = await preview({
   root: "docs/.vitepress",
   base: "/flat-rpc/",
-  preview: { port: 4173, strictPort: true },
+  preview: { port: 0, host: "127.0.0.1" },
 });
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  const base = "http://localhost:4173/flat-rpc/";
+  const base = `http://127.0.0.1:${server.httpServer.address().port}/flat-rpc/`;
   const pages = ["index", "tutorial", "extend", "browser", "reference", "next"];
   for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 800 });
