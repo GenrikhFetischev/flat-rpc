@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notes Workspace · flat-rpc</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1180px;
+      padding: 0 4vw;
+      background: #f6f6f0;
+      color: #1c342f;
+      font: 15px/1.5 system-ui;
+    }
+    header,
+    nav,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 24px 0;
+      border-bottom: 1px solid #d5dad3;
+    }
+    strong {
+      font: bold 23px Georgia;
+      margin-right: auto;
+    }
+    strong:before {
+      content: "✳";
+      margin-right: 10px;
+      color: #117960;
+    }
+    nav {
+      background: #e5e9e1;
+      border-radius: 12px;
+      padding: 4px;
+    }
+    button,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+      padding: 10px 14px;
+      border: 1px solid #d8ded7;
+      border-radius: 9px;
+      background: white;
+      min-width: 0;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 550;
+      font-size: 14px;
+    }
+    button:hover {
+      background: #e6f4ea;
+    }
+    nav button,
+    #list button {
+      border: 0;
+      background: transparent;
+    }
+    button[aria-pressed="true"],
+    #save {
+      background: #15634f;
+      color: white;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 32% 1fr;
+      gap: 24px;
+      margin: 32px 0;
+    }
+    article,
+    section {
+      background: white;
+      border: 1px solid #dee2da;
+      border-radius: 16px;
+      padding: 24px;
+    }
+    aside {
+      padding: 12px 0;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 auto 0 0;
+    }
+    form {
+      display: flex;
+      margin: 16px 0;
+      gap: 6px;
+    }
+    input {
+      width: 100%;
+    }
+    #list {
+      max-height: 300px;
+      overflow: auto;
+    }
+    #list button {
+      width: 100%;
+      text-align: left;
+      overflow-wrap: anywhere;
+      padding: 14px;
+    }
+    #list button:before {
+      content: "▤";
+      margin-right: 12px;
+      color: #36806b;
+    }
+    #list button:hover,
+    #list .current {
+      background: #daece1;
+    }
+    #title {
+      font: 30px Georgia;
+      border: none;
+      border-radius: 0;
+      border-bottom: 1px solid #eee;
+      padding: 10px 0;
+    }
+    textarea {
+      width: 100%;
+      height: 190px;
+      resize: vertical;
+      border: none;
+      line-height: 1.75;
+      padding: 16px 0;
+    }
+    #status {
+      margin-right: auto;
+      color: #16634e;
+    }
+    #status.error,
+    #remove {
+      color: #aa4031;
+    }
+    small,
+    footer,
+    nav span {
+      font-size: 13px;
+      color: #536962;
+    }
+    #log {
+      max-height: 180px;
+      overflow: auto;
+      margin-top: 12px;
+    }
+    #log div {
+      display: flex;
+      gap: 12px;
+      font: 13px monospace;
+      border-top: 1px solid #edf0ea;
+      padding: 9px 0;
+    }
+    #log span {
+      margin-right: auto;
+    }
+    footer {
+      padding: 18px 0;
+    }
+    @media (max-width: 700px) {
+      main {
+        grid-template-columns: 100%;
+        gap: 12px;
+        margin: 10px 0;
+      }
+      article,
+      section {
+        padding: 16px;
+      }
+      #log div {
+        font-size: 11px;
+        gap: 4px;
+      }
+      #list {
+        max-height: 136px;
+      }
+      textarea {
+        height: 125px;
+      }
+    }
+  </style>
+  <header>
+    <strong>Notes Workspace</strong><small id="host"></small>
+    <nav><span>Demo account</span><button data-token="ada-demo">Ada</button><button data-token="leo-demo">Leo</button></nav>
+  </header>
+  <main>
+    <aside>
+      <div class="row">
+        <h2>My notes</h2>
+        <button id="new">+ New note</button>
+      </div>
+      <form>
+        <input
+          aria-label="Search notes"
+          placeholder="Title or text"
+          type="search"
+          id="term"
+        /><button>Search</button>
+      </form>
+      <small id="count"></small>
+      <div id="list"></div>
+    </aside>
+    <article>
+      <input id="title" placeholder="Untitled" aria-label="Title" />
+      <textarea
+        aria-label="Text"
+        id="body"
+        placeholder="Start writing…"
+      ></textarea>
+      <div class="row">
+        <small id="status" role="status">Choose a demo account</small
+        ><button id="remove" hidden>Delete</button
+        ><button id="save">Create</button>
+      </div>
+    </article>
+  </main>
+  <section>
+    <div class="row">
+      <h2>Request inspector</h2>
+      <small>Route · Result · Time</small>
+    </div>
+    <div id="log"></div>
+  </section>
+  <footer>
+    flat-rpc &nbsp; / &nbsp; Local demo · Notes disappear when the responder
+    stops.
+  </footer>
+  <script src="/app.js"></script>
+</html>

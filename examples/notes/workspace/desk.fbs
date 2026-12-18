@@ -1,0 +1,12 @@
+namespace desk;
+table Query { token:string (required); term:string (required); }
+table Note { key:string (required); text:string (required); }
+table Results { notes:[Note] (required); }
+table Entry { token:string (required); key:string (required); text:string (required); }
+rpc_service Workspace {
+ Create(Entry):Note;
+ Get(Entry):Note;
+ Update(Entry):Note;
+ Delete(Entry):Note;
+ Search(Query):Results;
+}

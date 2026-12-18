@@ -35,6 +35,8 @@ jobs:
           echo "FLATC=$compiler" >> "$GITHUB_ENV"
       - name: Run Notes checks for this event
         run: node scripts/ci.mjs
+      - name: Exercise Notes Workspace against both responders
+        run: sh examples/notes/workspace/run.sh test
       - name: Check Rust runtime and wire fixtures
         run: cargo test --locked -p flat-rpc-core -p flat-rpc -p flat-rpc-websocket -p flat-rpc-server
       - name: Check server events with tracing

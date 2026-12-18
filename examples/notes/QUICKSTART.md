@@ -1,5 +1,7 @@
 # Run Notes in Chromium
 
+For the interactive editor and Rust CLI with a choice of Rust or Node responder, see [Notes Workspace](workspace/README.md).
+
 Use stable Rust, Node 26.15.1 with npm, and curl or a local flatc 26.12.11. Start at the repository root.
 
 ```sh
