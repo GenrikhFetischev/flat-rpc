@@ -145,20 +145,45 @@ impl Generation {
             .map_err(|error| error.message)
     }
 
-    pub fn generate_detailed(
+    /// Check fixed generation options and return the normalized Rust runtime path.
+    pub fn validate_options(
         &self,
-        roles: Roles,
+        roles: &Roles,
         runtime: Option<&str>,
-    ) -> Result<Vec<PathBuf>, CompilerError> {
+    ) -> Result<Option<String>, CompilerError> {
         if runtime.is_some() && self.rust.is_none() {
             return Err("Rust runtime path requires Rust output".into());
         }
         let runtime = runtime.map(binary_schema::runtime_path).transpose()?;
-        for (language, output, role) in [
-            ("Rust", &self.rust, roles.rust),
-            ("TypeScript", &self.typescript, roles.typescript),
-            ("JavaScript", &roles.javascript_output, roles.javascript),
+        for (language, output, role, (flag, ext)) in [
+            ("Rust", &self.rust, roles.rust, Language::Rust.target()),
+            (
+                "TypeScript",
+                &self.typescript,
+                roles.typescript,
+                Language::TypeScript.target(),
+            ),
+            (
+                "JavaScript",
+                &roles.javascript_output,
+                roles.javascript,
+                ("--js", "js"),
+            ),
         ] {
+            if let Some(target) = output {
+                if let Some(extension) = target.extension().filter(|_| !target.is_dir()) {
+                    if extension != ext {
+                        return Err(format!("{flag} expects a directory or .{ext} file").into());
+                    }
+                    if ext == "js"
+                        && target.file_stem().is_some_and(|s| {
+                            s.to_string_lossy().to_ascii_lowercase().ends_with(".d")
+                        })
+                    {
+                        return Err("--js adapter name cannot end in .d.js".into());
+                    }
+                }
+            }
             if output.is_none() && role.is_some() {
                 return Err(format!("{language} role requires an output").into());
             }
@@ -166,6 +191,14 @@ impl Generation {
         if self.rust.is_none() && self.typescript.is_none() && roles.javascript_output.is_none() {
             return Err("select at least one output with --rust, --ts or --js".into());
         }
+        Ok(runtime)
+    }
+    pub fn generate_detailed(
+        &self,
+        roles: Roles,
+        runtime: Option<&str>,
+    ) -> Result<Vec<PathBuf>, CompilerError> {
+        let runtime = self.validate_options(&roles, runtime)?;
         let schema = self
             .schema
             .canonicalize()
@@ -212,18 +245,12 @@ impl Generation {
             ),
         ] {
             let Some(target) = target else { continue };
-            let (flag, ext) = if js {
-                ("--js", "js")
-            } else {
-                language.target()
-            };
+            let ext = if js { "js" } else { language.target().1 };
             let directory = target.extension().is_none() || target.is_dir();
             let mut adapter = if directory {
                 target.join(format!("rpc.{ext}"))
-            } else if target.extension().is_some_and(|s| s == ext) {
-                target.clone()
             } else {
-                return Err(format!("{flag} expects a directory or .{ext} file").into());
+                target.clone()
             };
             let destination = adapter.clone();
             let mut bindings = Files::new();
@@ -232,12 +259,6 @@ impl Generation {
                 adapter = js_source
                     .join(adapter.file_name().unwrap())
                     .with_extension("ts");
-                if adapter
-                    .file_stem()
-                    .is_some_and(|s| s.to_string_lossy().to_ascii_lowercase().ends_with(".d"))
-                {
-                    return Err("--js adapter name cannot end in .d.js".into());
-                }
                 &mut staged
             } else {
                 &mut bindings

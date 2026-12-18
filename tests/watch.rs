@@ -138,3 +138,77 @@ fn watch_reports_recovery_when_an_initially_missing_include_appears() {
             .contains("Inspect")
     });
 }
+
+#[test]
+fn watch_rejects_invalid_generation_options_without_retrying() {
+    for args in [
+        vec![],
+        vec!["--ts", "out", "--rust-role", "client"],
+        vec!["--ts", "file.rs"],
+    ] {
+        let mut child = Watch(
+            Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
+                .args([
+                    "generate",
+                    "--watch",
+                    "examples/notes/schema.fbs",
+                    "--offline",
+                ])
+                .args(args)
+                .spawn()
+                .unwrap(),
+        );
+        let start = Instant::now();
+        loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                assert!(!status.success());
+                break;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(3),
+                "watch retried invalid options"
+            );
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn watch_follows_retargeted_entry_with_identical_source_and_different_includes() {
+    use std::os::unix::fs::symlink;
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for field in ["beforeEdit", "afterEdit"] {
+        let root = dir.join(field);
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("notes.fbs"), include_str!("services/notes.fbs")).unwrap();
+        fs::write(
+            root.join("keys.fbs"),
+            include_str!("services/keys.fbs").replace("label", field),
+        )
+        .unwrap();
+    }
+    let entry = dir.join("entry.fbs");
+    symlink("beforeEdit/notes.fbs", &entry).unwrap();
+    let mut watch = Watch(
+        Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
+            .current_dir(dir)
+            .args([
+                "generate",
+                "--watch",
+                "entry.fbs",
+                "--ts",
+                "out",
+                "--offline",
+            ])
+            .spawn()
+            .unwrap(),
+    );
+    let payload = || fs::read_to_string(dir.join("out/shared/keys/scope.ts")).unwrap_or_default();
+    watch.until(|| payload().contains("beforeEdit"));
+    thread::sleep(Duration::from_secs(1));
+    symlink("afterEdit/notes.fbs", dir.join("new.fbs")).unwrap();
+    fs::rename(dir.join("new.fbs"), &entry).unwrap();
+    watch.until(|| payload().contains("afterEdit"));
+}

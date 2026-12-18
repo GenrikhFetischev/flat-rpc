@@ -94,11 +94,7 @@ fn main() {
                 std::process::exit(1);
             }
         }),
-        Command::Generate(options) => options.run(json).map(|()| {
-            if json {
-                println!("{}", serde_json::json!({"success":true,"diagnostics":[]}));
-            }
-        }),
+        Command::Generate(options) => options.run(json),
         Command::Flatc {
             flatc,
             offline,

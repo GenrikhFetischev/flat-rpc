@@ -114,9 +114,13 @@ impl Options {
             check: self.check,
         };
         if self.watch {
+            generation.validate_options(&roles, runtime.as_deref())?;
             watch(&generation, roles, runtime.as_deref(), json);
         } else {
             generation.generate_detailed(roles, runtime.as_deref())?;
+            if json {
+                report_success();
+            }
         }
         Ok(())
     }
@@ -129,12 +133,19 @@ fn watch(generation: &Generation, roles: Roles, runtime: Option<&str>, json: boo
         time::{Duration, Instant},
     };
     let snapshot = |paths: &[PathBuf]| {
-        paths
+        // Resolve the original argument each time. Retargeting an entry
+        // symlink can change relative includes without changing its bytes.
+        let entry = generation.schema.canonicalize().ok();
+        let contents = paths
             .iter()
             .map(|path| (path.clone(), fs::read(path).ok()))
-            .collect::<BTreeMap<_, _>>()
+            .collect::<BTreeMap<_, _>>();
+        (entry, contents)
     };
-    let mut paths = vec![generation.schema.clone()];
+    let mut paths = vec![generation
+        .schema
+        .canonicalize()
+        .unwrap_or_else(|_| generation.schema.clone())];
     let mut previous = snapshot(&paths);
     let mut last_error = None;
     loop {
@@ -143,7 +154,7 @@ fn watch(generation: &Generation, roles: Roles, runtime: Option<&str>, json: boo
                 paths = inputs;
                 last_error = None;
                 if json {
-                    println!("{}", serde_json::json!({"success":true,"diagnostics":[]}));
+                    report_success();
                 } else {
                     eprintln!("Watching for schema changes");
                 }
@@ -172,4 +183,8 @@ fn watch(generation: &Generation, roles: Roles, runtime: Option<&str>, json: boo
             }
         }
     }
+}
+
+fn report_success() {
+    println!("{}", serde_json::json!({"success":true,"diagnostics":[]}));
 }
