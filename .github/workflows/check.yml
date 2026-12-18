@@ -70,6 +70,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: cargo build --locked -p flat-rpc-cli
       - run: target/debug/flat-rpc flatc
+      - run: node tests/init.mjs
       - run: sh scripts/rehearse.sh
       - run: cargo publish --locked --workspace --dry-run
       - run: |
