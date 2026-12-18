@@ -42,7 +42,7 @@ impl std::str::FromStr for Role {
 }
 
 /// Optional overrides keep existing Generation literals source compatible.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Roles {
     pub rust: Option<Role>,
     pub typescript: Option<Role>,

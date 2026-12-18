@@ -34,6 +34,9 @@ pub struct Options {
     /// Report missing or changed bindings without writing outputs or downloading flatc.
     #[arg(long)]
     check: bool,
+    /// Regenerate after edits to the entry schema or its includes.
+    #[arg(long, conflicts_with = "check")]
+    watch: bool,
 }
 
 #[derive(Deserialize)]
@@ -58,7 +61,7 @@ struct Target {
 }
 
 impl Options {
-    pub fn run(self) -> Result<(), flat_rpc_compiler::CompilerError> {
+    pub fn run(self, json: bool) -> Result<(), flat_rpc_compiler::CompilerError> {
         let mut roles = Roles {
             rust: self.rust_role,
             typescript: self.ts_role,
@@ -101,7 +104,7 @@ impl Options {
             }
             base.join(config.schemas.entry)
         };
-        Generation {
+        let generation = Generation {
             schema,
             rust,
             typescript,
@@ -109,8 +112,64 @@ impl Options {
             cache_dir: self.cache_dir,
             offline: self.offline,
             check: self.check,
+        };
+        if self.watch {
+            watch(&generation, roles, runtime.as_deref(), json);
+        } else {
+            generation.generate_detailed(roles, runtime.as_deref())?;
         }
-        .generate_detailed(roles, runtime.as_deref())?;
         Ok(())
+    }
+}
+
+fn watch(generation: &Generation, roles: Roles, runtime: Option<&str>, json: bool) -> ! {
+    use std::{
+        collections::BTreeMap,
+        thread,
+        time::{Duration, Instant},
+    };
+    let snapshot = |paths: &[PathBuf]| {
+        paths
+            .iter()
+            .map(|path| (path.clone(), fs::read(path).ok()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let mut paths = vec![generation.schema.clone()];
+    let mut previous = snapshot(&paths);
+    let mut last_error = None;
+    loop {
+        match generation.generate_detailed(roles.clone(), runtime) {
+            Ok(inputs) => {
+                paths = inputs;
+                last_error = None;
+                if json {
+                    println!("{}", serde_json::json!({"success":true,"diagnostics":[]}));
+                } else {
+                    eprintln!("Watching for schema changes");
+                }
+            }
+            Err(error) => {
+                if last_error.as_ref() != Some(&error.message) {
+                    last_error = Some(error.message.clone());
+                    crate::report_error(json, error);
+                }
+            }
+        }
+        // Compare against the pre-build snapshot. Newly discovered dependencies
+        // need one verification pass because they may have changed during flatc.
+        let mut changed = false;
+        let start = Instant::now();
+        loop {
+            thread::sleep(Duration::from_millis(100));
+            let current = snapshot(&paths);
+            if current != previous {
+                previous = current;
+                changed = true;
+            } else if changed || (last_error.is_some() && start.elapsed() >= Duration::from_secs(1))
+            {
+                // Failed compilation may hide new includes until they are created.
+                break;
+            }
+        }
     }
 }

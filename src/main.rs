@@ -94,7 +94,7 @@ fn main() {
                 std::process::exit(1);
             }
         }),
-        Command::Generate(options) => options.run().map(|()| {
+        Command::Generate(options) => options.run(json).map(|()| {
             if json {
                 println!("{}", serde_json::json!({"success":true,"diagnostics":[]}));
             }
@@ -117,15 +117,21 @@ fn main() {
                 }
             }),
     };
-    if let Err(flat_rpc_compiler::CompilerError { id, message }) = result {
-        if json {
-            println!(
-                "{}",
-                serde_json::json!({"success":false,"diagnostics":[Diagnostic::error(id,message)]})
-            );
-        } else {
-            eprintln!("flat-rpc: {message}");
-        }
+    if let Err(error) = result {
+        report_error(json, error);
         std::process::exit(1);
+    }
+}
+fn report_error(
+    json: bool,
+    flat_rpc_compiler::CompilerError { id, message }: flat_rpc_compiler::CompilerError,
+) {
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"success":false,"diagnostics":[Diagnostic::error(id,message)]})
+        );
+    } else {
+        eprintln!("flat-rpc: {message}");
     }
 }
