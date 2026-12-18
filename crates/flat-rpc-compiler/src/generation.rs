@@ -153,42 +153,17 @@ impl Generation {
             return Err("Rust runtime path requires Rust output".into());
         }
         let runtime = runtime.map(binary_schema::runtime_path).transpose()?;
-        for (language, output, role, default, supported) in [
-            (
-                "Rust",
-                &self.rust,
-                roles.rust,
-                Role::Server,
-                &[Role::Server, Role::Client, Role::Both][..],
-            ),
-            (
-                "TypeScript",
-                &self.typescript,
-                roles.typescript,
-                Role::Client,
-                &[Role::Client, Role::Server, Role::Both],
-            ),
-            (
-                "JavaScript",
-                &roles.javascript_output,
-                roles.javascript,
-                Role::Client,
-                &[],
-            ),
+        for (language, output, role) in [
+            ("Rust", &self.rust, roles.rust),
+            ("TypeScript", &self.typescript, roles.typescript),
+            ("JavaScript", &roles.javascript_output, roles.javascript),
         ] {
-            if output.is_none() {
-                if role.is_some() {
-                    return Err(format!("{language} role requires an output").into());
-                }
-                continue;
-            }
-            let selected = role.unwrap_or(default);
-            if !supported.contains(&selected) {
-                return Err(format!("{language} {selected:?} generation is unavailable").into());
+            if output.is_none() && role.is_some() {
+                return Err(format!("{language} role requires an output").into());
             }
         }
-        if self.rust.is_none() && self.typescript.is_none() {
-            return Err("select at least one output with --rust or --ts".into());
+        if self.rust.is_none() && self.typescript.is_none() && roles.javascript_output.is_none() {
+            return Err("select at least one output with --rust, --ts or --js".into());
         }
         let schema = self
             .schema
@@ -196,7 +171,7 @@ impl Generation {
             .map_err(|e| format!("{}: {e}", self.schema.display()))?;
         let work = tempfile::tempdir().map_err(|e| e.to_string())?;
         let mut sources = vec![schema.clone()];
-        let mut files = Files::new();
+        let mut outputs = Files::new();
         let mut compiler = None;
         let binary = match schema.extension().and_then(|s| s.to_str()) {
             Some("bfbs") => schema.clone(),
@@ -218,12 +193,28 @@ impl Generation {
             let base = schema.parent().unwrap();
             sources.extend(model.source_files.iter().map(|name| base.join(name)));
         }
-        for (target, language) in [
-            (&self.rust, Language::Rust),
-            (&self.typescript, Language::TypeScript),
+        let js_source = work.path().join("javascript");
+        for (target, language, role, js) in [
+            (&self.rust, Language::Rust, roles.rust, false),
+            (
+                &self.typescript,
+                Language::TypeScript,
+                roles.typescript,
+                false,
+            ),
+            (
+                &roles.javascript_output,
+                Language::TypeScript,
+                roles.javascript,
+                true,
+            ),
         ] {
             let Some(target) = target else { continue };
-            let (flag, ext) = language.target();
+            let (flag, ext) = if js {
+                ("--js", "js")
+            } else {
+                language.target()
+            };
             let directory = target.extension().is_none() || target.is_dir();
             let mut adapter = if directory {
                 target.join(format!("rpc.{ext}"))
@@ -232,26 +223,40 @@ impl Generation {
             } else {
                 return Err(format!("{flag} expects a directory or .{ext} file").into());
             };
+            let mut staged = Files::new();
+            let files = if js {
+                adapter = js_source
+                    .join(adapter.file_name().unwrap())
+                    .with_extension("ts");
+                if adapter
+                    .file_stem()
+                    .is_some_and(|s| s.to_string_lossy().to_ascii_lowercase().ends_with(".d"))
+                {
+                    return Err("--js adapter name cannot end in .d.js".into());
+                }
+                &mut staged
+            } else {
+                &mut outputs
+            };
             if let Some(flatc) = &compiler {
                 let stage = work.path().join(ext);
                 run(
                     flatc,
                     &schema,
                     &stage,
-                    &[flag, "--gen-all", "--gen-object-api"],
+                    &[language.target().0, "--gen-all", "--gen-object-api"],
                 )?;
-                collect(&stage, adapter.parent().unwrap(), &mut files)
-                    .map_err(|e| e.to_string())?;
+                collect(&stage, adapter.parent().unwrap(), files).map_err(|e| e.to_string())?;
             }
             if directory && language == Language::TypeScript && files.contains_key(&adapter) {
-                adapter = target.join(match roles.typescript.unwrap_or(Role::Client) {
+                adapter = adapter.with_file_name(match role.unwrap_or(Role::Client) {
                     Role::Client => "rpc-client.ts",
                     Role::Server => "rpc-server.ts",
                     Role::Both => "rpc-index.ts",
                 });
             }
             use binary_schema::typescript;
-            let code = match (language, roles.typescript) {
+            let code = match (language, role) {
                 (Language::TypeScript, Some(Role::Server)) => typescript::server(&model, None)?,
                 (Language::TypeScript, Some(Role::Both)) => {
                     let stem = adapter
@@ -311,8 +316,26 @@ impl Generation {
                     format!("adapter conflicts with flatc output {}", adapter.display()).into(),
                 );
             }
+            if js {
+                let dest = if directory {
+                    target.as_path()
+                } else {
+                    target.parent().unwrap()
+                };
+                for (path, contents) in staged {
+                    fs::create_dir_all(path.parent().unwrap())
+                        .and_then(|_| fs::write(path, contents))
+                        .map_err(|e| e.to_string())?;
+                }
+                crate::javascript::emit(
+                    work.path(),
+                    self.cache_dir.as_deref(),
+                    self.offline || self.check,
+                )?;
+                collect(&work.path().join("esm"), dest, &mut outputs).map_err(|e| e.to_string())?;
+            }
         }
-        publish(files, self.check)?;
+        publish(outputs, self.check)?;
         sources.sort();
         sources.dedup();
         Ok(sources)

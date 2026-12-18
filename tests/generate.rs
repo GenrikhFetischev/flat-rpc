@@ -304,7 +304,7 @@ role = "both"
 }
 
 #[test]
-fn unavailable_roles_never_publish_partial_outputs() {
+fn javascript_cache_failures_never_publish_partial_outputs() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     fs::write(
@@ -312,27 +312,39 @@ fn unavailable_roles_never_publish_partial_outputs() {
         include_str!("../examples/notes/schema.fbs"),
     )
     .unwrap();
-    for role in ["client", "server", "both"] {
-        fs::write(
-            dir.join("flat-rpc.toml"),
-            format!("[schemas]\nentry='schema.fbs'\n[javascript]\noutput='out'\nrole='{role}'"),
-        )
+    let compiler = Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
+        .args(["flatc", "--offline"])
+        .output()
         .unwrap();
-        for result in [
-            generate(dir, &["schema.fbs", "--js", "out", "--js-role", role]),
-            generate(dir, &[]),
-        ] {
-            assert!(!result.status.success());
-            let message = String::from_utf8_lossy(&result.stderr).to_lowercase();
-            assert!(
-                message.contains(
-                    &format!("JavaScript {role} generation is unavailable").to_lowercase()
-                ),
-                "{message}"
-            );
-            assert!(!dir.join("out").exists());
-        }
+    let flatc = std::str::from_utf8(&compiler.stdout).unwrap().trim();
+    let run = |flag| {
+        generate(
+            dir,
+            &[
+                "schema.fbs",
+                "--flatc",
+                flatc,
+                "--ts",
+                "source",
+                "--js",
+                "out",
+                "--cache-dir",
+                "cache",
+                flag,
+            ],
+        )
+    };
+    for flag in ["--offline", "--check"] {
+        let result = run(flag);
+        assert!(String::from_utf8_lossy(&result.stderr).contains("offline cache miss"));
+        assert!(!dir.join("cache").exists());
     }
+    fs::create_dir(dir.join("cache")).unwrap();
+    fs::write(dir.join("cache/typescript-5.9.3.tgz"), "corrupt").unwrap();
+    let result = run("--offline");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("checksum mismatch"));
+    assert!(!dir.join("out").exists());
+    assert!(!dir.join("source").exists());
 }
 
 #[test]
