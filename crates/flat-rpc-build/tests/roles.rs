@@ -7,7 +7,12 @@ fn rust_roles_share_a_framed_connection() {
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap();
-    fs::copy("../../examples/notes/schema.fbs", dir.join("schema.fbs")).unwrap();
+    let schema = include_str!("../../../examples/notes/schema.fbs");
+    fs::write(
+        dir.join("schema.fbs"),
+        format!("{schema}\nrpc_service Default {{ Fetch(NoteKey):Note; }}"),
+    )
+    .unwrap();
     fs::write(
         dir.join("Cargo.toml"),
         format!(

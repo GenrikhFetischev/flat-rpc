@@ -30,8 +30,20 @@ pub(crate) fn render(model: &model::Model, language: Language) -> String {
     server(model, "::flat_rpc_server")
 }
 
+fn verifier_options(path: &str) -> String {
+    format!(
+        r#"let options = ::flatbuffers::VerifierOptions {{
+                    max_depth: {path}::MAX_DEPTH,
+                    max_tables: {path}::MAX_RECORDS,
+                    max_apparent_size: {path}::MAX_EXPANDED_BYTES,
+                    ..::std::default::Default::default()
+                }};"#
+    )
+}
+
 pub(crate) fn server(model: &model::Model, runtime: &str) -> String {
     let mut out = format!("pub use {runtime}::Failure as RpcError;\n");
+    let options = verifier_options(&format!("{runtime}::verify"));
     let layout = layout::Layout::new(&model.inputs);
     layout.rust(&mut out, "REQUESTS", &format!("{runtime}::verify"));
     for service in &model.services {
@@ -50,12 +62,7 @@ pub(crate) fn server(model: &model::Model, runtime: &str) -> String {
             arms.push_str(&format!(
                 r#"            "{route}" => {{
                 {runtime}::verify::request(data, REQUESTS, {index})?;
-                let options = ::flatbuffers::VerifierOptions {{
-                    max_depth: {runtime}::verify::MAX_DEPTH,
-                    max_tables: {runtime}::verify::MAX_RECORDS,
-                    max_apparent_size: {runtime}::verify::MAX_EXPANDED_BYTES,
-                    ..Default::default()
-                }};
+                {options}
                 let request = ::flatbuffers::root_with_opts::<{req}>(&options, data)
                     .map_err(|_| RpcError::InvalidRequest)?.unpack();
                 let response = handler.{method}(ctx, request).await?;
@@ -98,6 +105,13 @@ pub(crate) fn client(model: &model::Model, runtime: &str, both: bool) -> Result<
     let mut out = format!("#[derive(Clone)]\npub struct Client({runtime}::Connection);\n");
     let layout = layout::Layout::new(&model.outputs);
     layout.rust(&mut out, "RESPONSES", &format!("{runtime}::wire::verify"));
+    let options = verifier_options("verify");
+    let reserved: std::collections::BTreeSet<_> = model
+        .services
+        .iter()
+        .filter(|_| both)
+        .map(|s| s.name.as_str())
+        .collect();
     let mut accessors = std::collections::BTreeSet::new();
     let mut aggregate=format!("impl Client {{\n pub fn new(connection: {runtime}::Connection)->Self {{ Self(connection) }}\n");
     for service in &model.services {
@@ -108,11 +122,8 @@ pub(crate) fn client(model: &model::Model, runtime: &str, both: bool) -> Result<
             || !model::rust_ident(&accessor)
             || accessor == "new"
             || service.methods.iter().any(|m| m.rust == "new")
-            || both
-                && model
-                    .services
-                    .iter()
-                    .any(|s| s.name == name || s.name == "Client")
+            || reserved.contains(name.as_str())
+            || reserved.contains("Client")
         {
             return Err(format!("Rust client name collision for {}", service.name));
         }
@@ -137,12 +148,7 @@ pub(crate) fn client(model: &model::Model, runtime: &str, both: bool) -> Result<
         if !verify::valid(&data, RESPONSES, {index}) {{
             return Err({runtime}::ClientError::InvalidResponse);
         }}
-        let options = ::flatbuffers::VerifierOptions {{
-            max_depth: verify::MAX_DEPTH,
-            max_tables: verify::MAX_RECORDS,
-            max_apparent_size: verify::MAX_EXPANDED_BYTES,
-            ..Default::default()
-        }};
+        {options}
         ::flatbuffers::root_with_opts::<{res}>(&options, &data)
             .map_err(|_| {runtime}::ClientError::InvalidResponse)
             .map(|table| table.unpack())
