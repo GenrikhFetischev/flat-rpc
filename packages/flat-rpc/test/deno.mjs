@@ -119,13 +119,25 @@ Deno.test("shared request sequences admit in order and reply concurrently", asyn
 });
 
 Deno.test("one early request waits for the connection hook", async () => {
-  const rpc = createServer({ onConnect: () => new Promise(resolve => setTimeout(resolve, 50)) })
-    .register(service, { a: x => x });
-  await using host = await listen(rpc);
+  const started = Promise.withResolvers(), gate = Promise.withResolvers();
+  let initialized = false;
+  const rpc = createServer({
+    async onConnect() {
+      started.resolve();
+      await gate.promise;
+      initialized = true;
+    },
+  }).register(service, { a: () => Uint8Array.of(Number(initialized)) });
+  await using host = await listen(rpc, { idleTimeout: 0 });
   const socket = await host.open();
+  await started.promise;
+  const response = Promise.race([event(socket, "message"), event(socket, "close")]);
   socket.send(request(1));
-  const result = await Promise.race([event(socket, "message"), event(socket, "close")]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  gate.resolve();
+  const result = await response;
   assert.equal(result.type, "message");
+  assert.equal(decode(new Uint8Array(result.data)).body[0], 1);
   socket.close();
   await event(socket, "close");
 });
@@ -141,4 +153,12 @@ Deno.test("a second early request closes the session without dispatch", async ()
   await event(socket, "close");
   assert.equal(calls, 0);
   assert.equal(rpc.stats().connections, 0);
+});
+
+Deno.test("idle timeout accepts zero and rejects invalid seconds", () => {
+  const rpc = createServer();
+  for (const idleTimeout of [-1, 0.5, Infinity, NaN, Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => createUpgradeHandler(rpc, { ...policy, idleTimeout }), RangeError);
+  }
+  createUpgradeHandler(rpc, { ...policy, idleTimeout: 0 });
 });

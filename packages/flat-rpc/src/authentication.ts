@@ -1,12 +1,15 @@
-type Policy<Request, State> = {
+type Authenticate<Request, State> = (request: Request) => State | null | Promise<State | null>;
+
+export type AuthenticationOptions<Request, State> = {
   authenticationTimeoutMs?: number;
   maxPendingAuthentications?: number;
   origins: readonly string[];
   allowMissingOrigin: boolean;
-  authenticate?: (request: Request) => State | null | Promise<State | null>;
-};
+} & (undefined extends State
+  ? { authenticate?: Authenticate<Request, State> }
+  : { authenticate: Authenticate<Request, State> });
 
-export function createAuthenticator<Request, State>(options: Policy<Request, State>) {
+export function createAuthenticator<Request, State>(options: AuthenticationOptions<Request, State>) {
   const { allowMissingOrigin, authenticate, authenticationTimeoutMs = 5000,
     maxPendingAuthentications = 1024 } = options;
   if (!Array.isArray(options.origins) || options.origins.some(value => typeof value !== "string") ||

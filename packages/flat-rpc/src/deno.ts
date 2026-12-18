@@ -1,20 +1,21 @@
-import { createAuthenticator } from "./authentication.js";
+import { createAuthenticator, type AuthenticationOptions } from "./authentication.js";
 import type { createServer } from "./server.js";
 
 declare const Deno: {
-  upgradeWebSocket(request: Request): { socket: WebSocket; response: Response };
+  upgradeWebSocket(request: Request, options: { idleTimeout: number }): { socket: WebSocket; response: Response };
 };
 
 type Responder<State> = Pick<ReturnType<typeof createServer<State>>, "connect">;
-type Authenticate<State> = (request: Request) => State | null | Promise<State | null>;
-export type DenoOptions<State> = {
-  authenticationTimeoutMs?: number;
-  maxPendingAuthentications?: number;
-  origins: readonly string[];
-  allowMissingOrigin: boolean;
-} & (undefined extends State ? { authenticate?: Authenticate<State> } : { authenticate: Authenticate<State> });
+export type DenoOptions<State> = AuthenticationOptions<Request, State> & {
+  /** Native WebSocket idle timeout in seconds. Zero disables it. */
+  idleTimeout?: number;
+};
 
 export function createUpgradeHandler<State>(rpc: Responder<State>, options: DenoOptions<State>) {
+  const { idleTimeout = 30 } = options;
+  if (!Number.isInteger(idleTimeout) || idleTimeout < 0 || idleTimeout > 0x7fffffff) {
+    throw new RangeError("invalid idle timeout");
+  }
   const check = createAuthenticator<Request, State>(options);
   return async (request: Request): Promise<Response> => {
     const deny = (status: number) => new Response(null, { status });
@@ -25,7 +26,7 @@ export function createUpgradeHandler<State>(rpc: Responder<State>, options: Deno
     if (result.status) return deny(result.status);
     let upgrade;
     try {
-      upgrade = Deno.upgradeWebSocket(request);
+      upgrade = Deno.upgradeWebSocket(request, { idleTimeout });
     } catch {
       return deny(400);
     }

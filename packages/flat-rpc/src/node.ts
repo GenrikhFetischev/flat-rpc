@@ -1,4 +1,4 @@
-import { createAuthenticator } from "./authentication.js";
+import { createAuthenticator, type AuthenticationOptions } from "./authentication.js";
 import { createServer as httpServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -8,13 +8,7 @@ type Responder<State> = Pick<ReturnType<typeof createServer<State>>, "connect">;
 export type NodeOptions<State> = {
   heartbeatMs?: number;
   perMessageDeflate?: boolean;
-  authenticationTimeoutMs?: number;
-  maxPendingAuthentications?: number;
-  origins: readonly string[];
-  allowMissingOrigin: boolean;
-} & (undefined extends State ? { authenticate?: Authenticate<State> } : { authenticate: Authenticate<State> });
-
-type Authenticate<State> = (request: IncomingMessage) => State | null | Promise<State | null>;
+} & AuthenticationOptions<IncomingMessage, State>;
 
 export function createNodeServer<State>(rpc: Responder<State>, options: NodeOptions<State>) {
   return httpServer((_, response) => response.writeHead(404).end())
