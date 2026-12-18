@@ -20,7 +20,7 @@ test("the required check rejects missing, unsuccessful or skipped jobs", () => {
     env: { ...process.env, JOBS: JSON.stringify(jobs) }, stdio: "pipe",
   });
   const success = { result: "success" };
-  const jobs = { notes: success, typescript: success, packages: success };
+  const jobs = { notes: success, typescript: success, packages: success, native: success };
   for (const job of Object.keys(jobs)) {
     for (const result of ["failure", "cancelled", "skipped", undefined]) {
       assert.throws(() => run({ ...jobs, [job]: result && { result } }), { status: 1 });

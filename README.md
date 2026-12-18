@@ -26,6 +26,8 @@ Omit the caller, responder and transport flags for prompts. Either role can use 
 
 Keep `--local-runtime .` for development. It records the checkout location in the generated manifests. Omitting it pins registry dependencies to the CLI version for synchronized releases. The published beta lacks the new APIs.
 
+For npm installation without Cargo on the consumer machine, see the [native CLI packaging preview](docs/native-cli.md).
+
 ## Run the example
 
 Use stable Rust, Node 26.15.1 LTS (see .node-version) with npm, and either a local flatc 26.12.11 or curl for the first compiler download. From the repository root run
