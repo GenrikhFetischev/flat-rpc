@@ -1,5 +1,6 @@
 //! Generate Rust payloads and an RPC adapter in Cargo's OUT_DIR.
-use flat_rpc_compiler::Generation;
+pub use flat_rpc_compiler::Role;
+use flat_rpc_compiler::{Generation, Roles};
 use std::{
     env,
     path::{Path, PathBuf},
@@ -8,18 +9,42 @@ use std::{
 /// Compile an entry schema and tell Cargo about its transitive includes.
 /// Use the CLI to populate the compiler cache before an offline build.
 pub fn generate(schema: impl AsRef<Path>) -> Result<(), String> {
-    let output = env::var_os("OUT_DIR").ok_or("flat-rpc-build requires Cargo OUT_DIR")?;
-    for variable in ["FLATC", "PATH", "CARGO_NET_OFFLINE"] {
-        println!("cargo:rerun-if-env-changed={variable}");
+    configure().generate(schema)
+}
+
+pub struct Builder {
+    role: Option<Role>,
+}
+
+/// Configure Rust generation. Omitting the role keeps the server default.
+pub fn configure() -> Builder {
+    Builder { role: None }
+}
+
+impl Builder {
+    pub fn role(mut self, role: Role) -> Self {
+        self.role = Some(role);
+        self
     }
-    let inputs = Generation {
-        schema: schema.as_ref().to_owned(),
-        rust: Some(PathBuf::from(output).join("rpc.rs")),
-        ..Generation::default()
+
+    /// Generate rpc.rs and payload bindings under Cargo's OUT_DIR.
+    pub fn generate(self, schema: impl AsRef<Path>) -> Result<(), String> {
+        let output = env::var_os("OUT_DIR").ok_or("flat-rpc-build requires Cargo OUT_DIR")?;
+        for variable in ["FLATC", "PATH", "CARGO_NET_OFFLINE"] {
+            println!("cargo:rerun-if-env-changed={variable}");
+        }
+        let inputs = Generation {
+            schema: schema.as_ref().to_owned(),
+            rust: Some(PathBuf::from(output).join("rpc.rs")),
+            ..Generation::default()
+        }
+        .generate_with(Roles {
+            rust: self.role,
+            ..Default::default()
+        })?;
+        for input in inputs {
+            println!("cargo:rerun-if-changed={}", input.display());
+        }
+        Ok(())
     }
-    .generate()?;
-    for input in inputs {
-        println!("cargo:rerun-if-changed={}", input.display());
-    }
-    Ok(())
 }

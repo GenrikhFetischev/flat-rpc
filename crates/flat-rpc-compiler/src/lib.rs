@@ -93,4 +93,4 @@ fn unsupported_hosts_never_attempt_downloads() {
 mod binary_schema;
 mod generation;
 pub use binary_schema::{generate as generate_adapter, Language};
-pub use generation::Generation;
+pub use generation::{Generation, Role, Roles};

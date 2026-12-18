@@ -156,7 +156,7 @@ Build the CLI with `cargo build --locked -p flat-rpc-cli`. From the repository r
 target/debug/flat-rpc generate examples/notes/schema.fbs \
   --rust examples/notes/generated/rpc.rs \
   --ts examples/notes/generated/rpc.ts
-target/debug/flat-rpc generate --config examples/notes/flat-rpc.toml --check
+target/debug/flat-rpc generate --config examples/notes/flat-rpc.toml --rust-role server --ts-role client --check
 ```
 
 Select one or both targets. An extensionless output is a directory and defaults to `rpc.rs` or `rpc.ts`. If flatc already generates `rpc.ts`, directory output uses `rpc-client.ts` for the adapter. Payload bindings go beside the adapter. Use a dedicated output directory. With no schema argument, `generate` reads `flat-rpc.toml` in the current directory. Paths inside the file resolve relative to the file.
@@ -165,10 +165,14 @@ Select one or both targets. An extensionless output is a directory and defaults 
 [schemas]
 entry = "schema.fbs"
 [rust]
+role = "server"
 output = "generated/rpc.rs"
 [typescript]
+role = "client"
 output = "generated/rpc.ts"
 ```
+
+CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Only the defaults, Rust server and TypeScript client, currently emit bindings. Other selections, including `--js` with `--js-role` or a `[javascript]` table, fail before publication.
 
 For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. It checks files expected from the current schema only, so it cannot identify obsolete files left by removed tables. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.
 
@@ -179,7 +183,11 @@ Add `flat-rpc-build` as a build dependency as in the [Notes manifest](examples/n
 ```rust
 // build.rs
 fn main() {
-    flat_rpc_build::generate("schema.fbs").expect("generate RPC bindings");
+    // Equivalent to flat_rpc_build::generate("schema.fbs").
+    flat_rpc_build::configure()
+        .role(flat_rpc_build::Role::Server)
+        .generate("schema.fbs")
+        .expect("generate RPC bindings");
 }
 ```
 

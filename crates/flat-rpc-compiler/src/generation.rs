@@ -18,6 +18,37 @@ pub struct Generation {
     pub check: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Role {
+    Client,
+    Server,
+    Both,
+}
+
+impl std::str::FromStr for Role {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, String> {
+        match value {
+            "client" => Ok(Self::Client),
+            "server" => Ok(Self::Server),
+            "both" => Ok(Self::Both),
+            _ => Err(format!(
+                "invalid role {value:?}, expected client, server or both"
+            )),
+        }
+    }
+}
+
+/// Optional overrides keep existing Generation literals source compatible.
+#[derive(Default)]
+pub struct Roles {
+    pub rust: Option<Role>,
+    pub typescript: Option<Role>,
+    pub javascript: Option<Role>,
+    pub javascript_output: Option<PathBuf>,
+}
+
 type Files = BTreeMap<PathBuf, Vec<u8>>;
 
 fn run(compiler: &Path, schema: &Path, dir: &Path, flags: &[&str]) -> Result<(), String> {
@@ -63,6 +94,36 @@ impl Generation {
     /// Stage and validate all outputs before comparing or publishing any files.
     /// Returns source dependencies for Cargo's rerun-if-changed directives.
     pub fn generate(&self) -> Result<Vec<PathBuf>, String> {
+        self.generate_with(Roles::default())
+    }
+
+    pub fn generate_with(&self, roles: Roles) -> Result<Vec<PathBuf>, String> {
+        for (language, output, role, supported) in [
+            ("Rust", &self.rust, roles.rust, Some(Role::Server)),
+            (
+                "TypeScript",
+                &self.typescript,
+                roles.typescript,
+                Some(Role::Client),
+            ),
+            (
+                "JavaScript",
+                &roles.javascript_output,
+                roles.javascript,
+                None,
+            ),
+        ] {
+            if output.is_none() {
+                if role.is_some() {
+                    return Err(format!("{language} role requires an output"));
+                }
+                continue;
+            }
+            let selected = role.or(supported).unwrap_or(Role::Client);
+            if Some(selected) != supported {
+                return Err(format!("{language} {selected:?} generation is unavailable"));
+            }
+        }
         if self.rust.is_none() && self.typescript.is_none() {
             return Err("select at least one output with --rust or --ts".into());
         }
@@ -145,6 +206,23 @@ impl Generation {
 }
 
 fn publish(files: Files, check: bool) -> Result<(), String> {
+    for path in files.keys() {
+        if path.is_dir() {
+            return Err(format!(
+                "output conflicts with directory {}",
+                path.display()
+            ));
+        }
+        for parent in path.ancestors().skip(1) {
+            if files.contains_key(parent) || parent.is_file() {
+                return Err(format!(
+                    "output {} conflicts with file {}",
+                    path.display(),
+                    parent.display()
+                ));
+            }
+        }
+    }
     let mut stale = Vec::new();
     for (path, contents) in files {
         match fs::read(&path) {

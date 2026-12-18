@@ -36,8 +36,10 @@ fn cli_config_and_read_only_check_agree() {
 [schemas]
 entry = "schema.fbs"
 [rust]
+role = "server"
 output = "configured/rpc.rs"
 [typescript]
+role = "client"
 output = "configured/rpc.ts"
 "#,
     )
@@ -124,6 +126,10 @@ fn bfbs_only_needs_pre_generated_payloads_and_no_compiler() {
         dir,
         &[
             "schema.bfbs",
+            "--rust-role",
+            "server",
+            "--ts-role",
+            "client",
             "--flatc",
             "missing",
             "--rust",
@@ -219,4 +225,115 @@ fn legacy_root_union_is_not_used_for_routing() {
         assert!(modern.contains("notes.Notes.Get") && modern.contains("notes.Notes.Exists"));
         assert_eq!(modern, read("with_root"));
     }
+}
+
+#[test]
+fn explicit_roles_override_config_and_preserve_legacy_bindings() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("flat-rpc.toml"),
+        r#"
+[schemas]
+entry = "schema.fbs"
+[rust]
+output = "unused"
+role = "client"
+[typescript]
+output = "out"
+role = "both"
+"#,
+    )
+    .unwrap();
+    ok(generate(
+        dir,
+        &[
+            "--rust",
+            "out",
+            "--rust-role",
+            "server",
+            "--ts-role",
+            "client",
+            "--offline",
+        ],
+    ));
+    assert!(!dir.join("unused").exists());
+    ok(generate(
+        dir,
+        &["schema.fbs", "--rust", "out", "--ts", "out", "--check"],
+    ));
+}
+
+#[test]
+fn unavailable_roles_never_publish_partial_outputs() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    for (flag, section, language, roles) in [
+        ("--rust", "rust", "Rust", &["client", "both"][..]),
+        ("--ts", "typescript", "TypeScript", &["server", "both"]),
+        (
+            "--js",
+            "javascript",
+            "JavaScript",
+            &["client", "server", "both"],
+        ),
+    ] {
+        for role in roles {
+            fs::write(
+                dir.join("flat-rpc.toml"),
+                format!("[schemas]\nentry='schema.fbs'\n[{section}]\noutput='out'\nrole='{role}'"),
+            )
+            .unwrap();
+            for result in [
+                generate(
+                    dir,
+                    &["schema.fbs", flag, "out", &format!("{flag}-role"), role],
+                ),
+                generate(dir, &[]),
+            ] {
+                assert!(!result.status.success());
+                let message = String::from_utf8_lossy(&result.stderr).to_lowercase();
+                assert!(
+                    message.contains(
+                        &format!("{language} {role} generation is unavailable").to_lowercase()
+                    ),
+                    "{message}"
+                );
+                assert!(!dir.join("out").exists());
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_adapter_collision_is_rejected_before_publication() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    let result = generate(
+        dir,
+        &[
+            "schema.fbs",
+            "--rust",
+            "out/a.rs",
+            "--ts",
+            "out/a.rs/client.ts",
+        ],
+    );
+    assert!(!result.status.success());
+    assert!(!dir.join("out").exists());
 }

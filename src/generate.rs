@@ -1,4 +1,4 @@
-use flat_rpc_compiler::Generation;
+use flat_rpc_compiler::{Generation, Role, Roles};
 use serde::Deserialize;
 use std::{fs, path::PathBuf};
 
@@ -9,11 +9,19 @@ pub struct Options {
     #[arg(long, conflicts_with = "schema")]
     config: Option<PathBuf>,
     /// Rust adapter file or output directory.
-    #[arg(long, requires = "schema")]
+    #[arg(long)]
     rust: Option<PathBuf>,
     /// TypeScript adapter file or output directory.
-    #[arg(long, requires = "schema")]
+    #[arg(long)]
     ts: Option<PathBuf>,
+    #[arg(long)]
+    js: Option<PathBuf>,
+    #[arg(long, value_name = "client|server|both")]
+    rust_role: Option<Role>,
+    #[arg(long, value_name = "client|server|both")]
+    ts_role: Option<Role>,
+    #[arg(long, value_name = "client|server|both")]
+    js_role: Option<Role>,
     #[arg(long)]
     flatc: Option<PathBuf>,
     #[arg(long)]
@@ -31,6 +39,7 @@ struct Config {
     schemas: Schemas,
     rust: Option<Target>,
     typescript: Option<Target>,
+    javascript: Option<Target>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,24 +50,44 @@ struct Schemas {
 #[serde(deny_unknown_fields)]
 struct Target {
     output: PathBuf,
+    role: Option<String>,
 }
 
 impl Options {
     pub fn run(self) -> Result<(), String> {
-        let (schema, rust, typescript) = if let Some(schema) = self.schema {
-            (schema, self.rust, self.ts)
+        let mut roles = Roles {
+            rust: self.rust_role,
+            typescript: self.ts_role,
+            javascript: self.js_role,
+            javascript_output: self.js,
+        };
+        let mut rust = self.rust;
+        let mut typescript = self.ts;
+        let schema = if let Some(schema) = self.schema {
+            schema
         } else {
             let path = self.config.unwrap_or_else(|| "flat-rpc.toml".into());
             let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let config: Config =
                 toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
             let base = path.parent().unwrap();
-            let output = |t: Target| base.join(t.output);
-            (
-                base.join(config.schemas.entry),
-                config.rust.map(output),
-                config.typescript.map(output),
-            )
+            for (target, output, role) in [
+                (config.rust, &mut rust, &mut roles.rust),
+                (config.typescript, &mut typescript, &mut roles.typescript),
+                (
+                    config.javascript,
+                    &mut roles.javascript_output,
+                    &mut roles.javascript,
+                ),
+            ] {
+                if let Some(target) = target {
+                    output.get_or_insert_with(|| base.join(target.output));
+                    if role.is_none() {
+                        *role = target.role.map(|value| value.parse()).transpose()?;
+                    }
+                }
+            }
+            base.join(config.schemas.entry)
         };
         Generation {
             schema,
@@ -69,7 +98,7 @@ impl Options {
             offline: self.offline,
             check: self.check,
         }
-        .generate()?;
+        .generate_with(roles)?;
         Ok(())
     }
 }
