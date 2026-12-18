@@ -17,10 +17,12 @@ export class Room {
 
 const upgrade = handler();
 const limited = handler({ maxBufferedBytes: 1024 }, 1024);
-const delayed = handler({ onConnect: () => new Promise(resolve => setTimeout(resolve, 300)) });
+const delayed = handler({ onConnect: () => new Promise(resolve => setTimeout(resolve, 10)) });
+const blocked = handler({ onConnect: () => new Promise(() => {}) });
 export default {
   fetch(request, env) {
     if (new URL(request.url).pathname === "/limited") return limited(request);
+    if (new URL(request.url).pathname === "/blocked") return blocked(request);
     if (new URL(request.url).pathname === "/slow") return delayed(request);
     if (new URL(request.url).pathname === "/room") {
       return env.ROOM.get(env.ROOM.idFromName("test")).fetch(request);

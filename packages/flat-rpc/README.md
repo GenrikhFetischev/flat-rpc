@@ -220,7 +220,7 @@ npm run build -w flat-rpc
 bun test tests/bun.test.mjs
 ```
 
-### Cloudflare Workers and active Durable Objects
+## Cloudflare Workers and active Durable Objects
 
 Use the same upgrade handler in a module Worker or as an active Durable
 Object's `fetch` method. Create one responder and handler per isolate or
@@ -228,12 +228,15 @@ object instance so capacity limits span upgrades within that instance.
 
 ```js
 import { createUpgradeHandler } from "flat-rpc/workers";
+import { createServer } from "flat-rpc/server";
+
+const rpc = createServer(); // Register generated services here.
 
 export default {
   fetch: createUpgradeHandler(rpc, {
     origins: ["https://app.example.org"],
     allowMissingOrigin: false,
-    authenticate: request => verifySession(request), // return state or null
+    // Supply authenticate(request) to return session state or null.
   }),
 };
 ```

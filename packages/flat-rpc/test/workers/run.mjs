@@ -32,16 +32,16 @@ try {
   assert.equal(decode(new Uint8Array((await event(limited, "message")).data)).kind, "error");
   limited.close();
 
-  const slow = async () => {
-    const { webSocket } = await runtime.dispatchFetch("http://localhost/slow", { headers });
+  const slow = async path => {
+    const { webSocket } = await runtime.dispatchFetch("http://localhost" + path, { headers });
     webSocket.accept();
     webSocket.send(frame(1));
     return webSocket;
   };
-  const first = await slow();
+  const first = await slow("/slow");
   assert.equal((await Promise.race([event(first, "message"), event(first, "close")])).type, "message");
   first.close();
-  const overflow = await slow();
+  const overflow = await slow("/blocked");
   overflow.send(frame(2));
   assert.equal((await Promise.race([event(overflow, "message"), event(overflow, "close")])).type, "close");
 } finally {
