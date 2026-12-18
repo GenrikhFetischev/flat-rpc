@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One schema. Two languages. | flat-rpc</title><link rel="stylesheet" href="style.css"><script defer src="copy.js"></script></head>
+<body><header><div><a class="brand" href="index.html"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#f65a26" d="M1 9 16 1l15 8-15 8zM1 16l4-2 11 6 11-6 4 2-15 8zM1 23l4-2 11 6 11-6 4 2-15 8z"/></svg>flat-rpc</a><a href="https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1">v0.1.0-beta.1</a><a href="https://github.com/GenrikhFetischev/flat-rpc">GitHub ↗</a></div></header>
+<div class="layout"><nav aria-label="Documentation">
+<small>Documentation</small>
+<a href="index.html" aria-current="page">Overview</a><a href="tutorial.html" >Your first call</a><a href="extend.html" >Add a method</a><a href="browser.html" >Browser & WebSocket</a><a href="reference.html" >Reference</a>
+<small>Packages</small><a href="https://crates.io/crates/flat-rpc">crates.io ↗</a><a href="https://www.npmjs.com/package/flat-rpc">npm ↗</a></nav>
+<main><small>01 &nbsp; / &nbsp; Overview</small><h1>One schema. Two languages.</h1>
+<p class="intro">Call async Rust handlers from TypeScript. Define each operation once in FlatBuffers and generate both sides of the call.</p>
+<a class="cta" href="tutorial.html">Make your first call →</a>
+<div class="flow" aria-label="A Get call from TypeScript to Rust">
+<div>TypeScript<b>notes.get</b></div><span>NoteKey →<br>← Note</span><div>Rust<b>Store::get</b></div>
+</div>
+<h2>How does the server know what to run?</h2>
+<p>These methods accept the same input. One returns a note. The other answers a yes-or-no question.</p>
+<figure><figcaption>schema.fbs<button type="button">Copy</button></figcaption><pre><code>namespace notes;
+
+table NoteKey { key:string; }
+table Note { key:string; text:string; }
+table NoteStatus { exists:bool; }
+
+rpc_service Notes {
+  Get(NoteKey):Note;
+  Exists(NoteKey):NoteStatus;
+}</code></pre></figure>
+<p>The generated client sends a fully qualified route alongside the binary payload. For <code>notes.get</code>, that route is <code>notes.Notes.Get</code>. The Rust router selects the handler by name before decoding the request.</p>
+<figure><figcaption>TypeScript · inside an async function<button type="button">Copy</button></figcaption><pre><code>const notes = createNotesClient(connection.call);
+const key = { key: "hello" };
+if ((await notes.exists(key)).exists) {
+  console.log((await notes.get(key)).text);
+}</code></pre></figure>
+<h2>Where it fits</h2>
+<p>Use this experimental beta for unary calls with one request and one reply. Start with a local process or use the included WebSocket transport for concurrent browser calls. Streaming is unsupported. Your application owns persistence, authentication and TLS.</p>
+<p>Already running a service? Jump to <a href="browser.html">browser integration</a> or check <a href="reference.html">schema support</a>.</p>
+<footer><a href="tutorial.html">Your first call →</a></footer></main></div></body></html>

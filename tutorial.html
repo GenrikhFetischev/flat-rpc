@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read a note from Rust | flat-rpc</title><link rel="stylesheet" href="style.css"><script defer src="copy.js"></script></head>
+<body><header><div><a class="brand" href="index.html"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#f65a26" d="M1 9 16 1l15 8-15 8zM1 16l4-2 11 6 11-6 4 2-15 8zM1 23l4-2 11 6 11-6 4 2-15 8z"/></svg>flat-rpc</a><a href="https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1">v0.1.0-beta.1</a><a href="https://github.com/GenrikhFetischev/flat-rpc">GitHub ↗</a></div></header>
+<div class="layout"><nav aria-label="Documentation">
+<small>Documentation</small>
+<a href="index.html" >Overview</a><a href="tutorial.html" aria-current="page">Your first call</a><a href="extend.html" >Add a method</a><a href="browser.html" >Browser & WebSocket</a><a href="reference.html" >Reference</a>
+<small>Packages</small><a href="https://crates.io/crates/flat-rpc">crates.io ↗</a><a href="https://www.npmjs.com/package/flat-rpc">npm ↗</a></nav>
+<main><small>02 &nbsp; / &nbsp; Your first call</small><h1>Read a note from Rust</h1>
+<p class="intro">Build a TypeScript client and a Rust executable in an empty directory. You’ll see the route and the decoded reply for every call.</p>
+<p>Use a macOS or Linux shell, stable Rust with Cargo, Node.js with npm (the project pins Node 26.15.1), and curl or flatc 26.12.11. Keep Cargo’s bin directory on PATH. The first build needs internet access.</p>
+<h2>1. Create the project</h2>
+<p>Run these commands in the same terminal. The Cargo package installs the generator. The npm package supplies the client runtime.</p>
+<figure><figcaption>Terminal<button type="button">Copy</button></figcaption><pre><code>mkdir hello-notes &amp;&amp; cd hello-notes
+mkdir src
+cargo install flat-rpc-cli --version '=0.1.0-beta.1' --locked
+echo '{"private":true,"type":"module"}' > package.json
+npm install --ignore-scripts --no-audit --no-fund flat-rpc@0.1.0-beta.1 flatbuffers@25.9.23 typescript@7.0.2</code></pre></figure>
+<h2>2. Define the contract</h2>
+<p>Save each file under the name above its code block. All paths are relative to <code>hello-notes</code>. The namespace and service name become the first two parts of every route.</p>
+<figure><figcaption>schema.fbs<button type="button">Copy</button></figcaption><pre><code>namespace notes;
+
+table NoteKey { key:string; }
+table Note { key:string; text:string; }
+table NoteStatus { exists:bool; }
+
+rpc_service Notes {
+  Get(NoteKey):Note;
+  Exists(NoteKey):NoteStatus;
+}</code></pre></figure>
+<h2>3. Connect Cargo to the schema</h2>
+<p>The dependency alias makes the Rust runtime available as <code>flat_rpc_server</code>, the name used by the generated adapter. Cargo runs the build script before compiling your handler.</p>
+<figure><figcaption>Cargo.toml<button type="button">Copy</button></figcaption><pre><code>[package]
+name = "hello-notes"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+flat-rpc-server = { package = "flat-rpc", version = "=0.1.0-beta.1" }
+flatbuffers = "=26.12.11"
+tokio = { version = "1", features = ["rt", "macros"] }
+
+[build-dependencies]
+flat-rpc-build = "=0.1.0-beta.1"</code></pre></figure>
+<figure><figcaption>build.rs<button type="button">Copy</button></figcaption><pre><code>fn main() {
+    flat_rpc_build::generate("schema.fbs").expect("generate Notes bindings");
+}</code></pre></figure>
+<h2>4. Implement the service</h2>
+<p>The first two modules load Cargo’s generated files. Store recognizes one key, <code>hello</code>. Get returns an application error for any other key. Exists returns a boolean. The entry point reads one request from stdin and writes only binary data to stdout.</p>
+<figure><figcaption>src/main.rs<button type="button">Copy</button></figcaption><pre><code>mod rpc {
+    include!(concat!(env!("OUT_DIR"), "/rpc.rs"));
+}
+mod schema {
+    include!(concat!(env!("OUT_DIR"), "/schema_generated.rs"));
+}
+
+use rpc::{Notes, RpcError};
+use schema::notes::{NoteKeyT, NoteStatusT, NoteT};
+use std::io::{Read, Write};
+
+struct Store;
+
+impl Notes for Store {
+    async fn get(
+        &amp;self,
+        _: &amp;flat_rpc_server::CallContext,
+        request: NoteKeyT,
+    ) -> Result&lt;NoteT, RpcError> {
+        if request.key.as_deref() != Some("hello") {
+            return Err(RpcError::Application(1000, "missing note".into()));
+        }
+        let mut note = NoteT::default();
+        note.key = request.key;
+        note.text = Some("Hello from Rust".into());
+        Ok(note)
+    }
+
+    async fn exists(
+        &amp;self,
+        _: &amp;flat_rpc_server::CallContext,
+        request: NoteKeyT,
+    ) -> Result&lt;NoteStatusT, RpcError> {
+        let mut status = NoteStatusT::default();
+        status.exists = request.key.as_deref() == Some("hello");
+        Ok(status)
+    }
+}
+
+// One process per call keeps the fixture independent of any wire envelope.
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> std::io::Result&lt;()> {
+    let route = std::env::args().nth(1).unwrap_or_default();
+    let mut bytes = Vec::new();
+    std::io::stdin().read_to_end(&amp;mut bytes)?;
+    let server = flat_rpc_server::Server::builder()
+        .service(rpc::notes_service(&amp;Store))
+        .build()
+        .unwrap();
+    let ctx = flat_rpc_server::CallContext::new(
+        1,
+        route,
+        Default::default(),
+        std::time::Instant::now() + server.limits().timeout,
+    );
+    match server.router().dispatch(ctx, &amp;bytes).await {
+        Ok(response) => std::io::stdout().write_all(&amp;response),
+        Err(error) => {
+            eprintln!(
+                "{}",
+                match error {
+                    RpcError::Application(_, message) => message,
+                    RpcError::Internal => "internal error".into(),
+                    RpcError::InvalidRequest => "invalid request".into(),
+                    RpcError::UnknownMethod => "unknown method".into(),
+                }
+            );
+            std::process::exit(1)
+        }
+    }
+}</code></pre></figure>
+<h2>5. Generate and compile</h2>
+<p>The CLI resolves the pinned FlatBuffers compiler on first use. TypeScript emits JavaScript into <code>dist</code>. Cargo builds the executable under <code>target/debug</code>.</p>
+<figure><figcaption>Terminal<button type="button">Copy</button></figcaption><pre><code>flat-rpc generate schema.fbs --ts generated
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts
+cargo build</code></pre></figure>
+<h2>6. Send three calls</h2>
+<p>The generated TypeScript client takes a function that exchanges bytes. This Node script passes the route as an argument and the payload as stdin. It starts a process per request and blocks while it runs, so keep this adapter local.</p>
+<figure><figcaption>client.mjs<button type="button">Copy</button></figcaption><pre><code>import { execFileSync } from "node:child_process";
+import { createNotesClient } from "./dist/rpc.js";
+
+const notes = createNotesClient(async (route, input) => {
+  console.log(route);
+  return execFileSync("./target/debug/hello-notes", [route], { input });
+});
+
+const key = { key: "hello" };
+console.log((await notes.get(key)).text);
+console.log((await notes.exists(key)).exists);
+console.log((await notes.exists({ key: "missing" })).exists);</code></pre></figure>
+<figure><figcaption>Terminal<button type="button">Copy</button></figcaption><pre><code>node client.mjs</code></pre></figure>
+<figure><figcaption>Expected output<button type="button">Copy</button></figcaption><pre><code>notes.Notes.Get
+Hello from Rust
+notes.Notes.Exists
+true
+notes.Notes.Exists
+false</code></pre></figure>
+<p>Change the last key to <code>hello</code> and run the script again. Only the last result changes. Try Get with a missing key and the process exits with an error. This simple adapter loses the numeric error code. The WebSocket transport preserves it.</p>
+<details><summary>Build or execution failed?</summary><p>Run <code>flat-rpc flatc</code> to check compiler resolution. Unset an incompatible FLATC override. If Node cannot find the executable, check <code>cargo build</code> succeeded and that CARGO_TARGET_DIR hasn’t redirected the output. If a method is missing after editing the schema, repeat step 5.</p></details>
+<footer><a href="extend.html">Add a method →</a></footer></main></div></body></html>

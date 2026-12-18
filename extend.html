@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a preview operation | flat-rpc</title><link rel="stylesheet" href="style.css"><script defer src="copy.js"></script></head>
+<body><header><div><a class="brand" href="index.html"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#f65a26" d="M1 9 16 1l15 8-15 8zM1 16l4-2 11 6 11-6 4 2-15 8zM1 23l4-2 11 6 11-6 4 2-15 8z"/></svg>flat-rpc</a><a href="https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1">v0.1.0-beta.1</a><a href="https://github.com/GenrikhFetischev/flat-rpc">GitHub ↗</a></div></header>
+<div class="layout"><nav aria-label="Documentation">
+<small>Documentation</small>
+<a href="index.html" >Overview</a><a href="tutorial.html" >Your first call</a><a href="extend.html" aria-current="page">Add a method</a><a href="browser.html" >Browser & WebSocket</a><a href="reference.html" >Reference</a>
+<small>Packages</small><a href="https://crates.io/crates/flat-rpc">crates.io ↗</a><a href="https://www.npmjs.com/package/flat-rpc">npm ↗</a></nav>
+<main><small>03 &nbsp; / &nbsp; Add a method</small><h1>Add a preview operation</h1>
+<p class="intro">Extend the project from the first tutorial. Return just the first word of the note without changing the existing Get behavior.</p>
+<h2>Reuse the same tables</h2>
+<p>Insert this declaration below Exists inside <code>rpc_service Notes</code> in schema.fbs.</p>
+<figure><figcaption>schema.fbs · addition<button type="button">Copy</button></figcaption><pre><code>  Preview(NoteKey):Note;</code></pre></figure>
+<p>Regenerate the client and run Cargo’s type checker. Expect a missing <code>preview</code> implementation on Store. That compiler error tells you exactly which handwritten code needs to change.</p>
+<figure><figcaption>Terminal<button type="button">Copy</button></figcaption><pre><code>flat-rpc generate schema.fbs --ts generated
+cargo check</code></pre></figure>
+<h2>Implement the new trait method</h2>
+<p>Place this inside <code>impl Notes for Store</code>. Calling Get shares its missing-key behavior. The question mark propagates that error before we touch the text.</p>
+<figure><figcaption>src/main.rs · addition<button type="button">Copy</button></figcaption><pre><code>    async fn preview(
+        &amp;self,
+        ctx: &amp;flat_rpc_server::CallContext,
+        request: NoteKeyT,
+    ) -> Result&lt;NoteT, RpcError> {
+        let mut note = self.get(ctx, request).await?;
+        note.text = note.text.as_deref()
+            .and_then(|s| s.split_whitespace().next())
+            .map(str::to_owned);
+        Ok(note)
+    }</code></pre></figure>
+<h2>Check both results</h2>
+<figure><figcaption>client.mjs · append<button type="button">Copy</button></figcaption><pre><code>console.log((await notes.preview(key)).text);
+console.log((await notes.get(key)).text);</code></pre></figure>
+<figure><figcaption>Terminal<button type="button">Copy</button></figcaption><pre><code>cargo build
+node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts
+node client.mjs</code></pre></figure>
+<figure><figcaption>Last four lines<button type="button">Copy</button></figcaption><pre><code>notes.Notes.Preview
+Hello
+notes.Notes.Get
+Hello from Rust</code></pre></figure>
+<p>Preview and Get share the same request and response types. Their routes are different. In an authenticated service, include the new route in your access policy and test both allowed and denied calls.</p>
+<footer><a href="browser.html">Browser & WebSocket →</a></footer></main></div></body></html>

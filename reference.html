@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Types and failure modes | flat-rpc</title><link rel="stylesheet" href="style.css"><script defer src="copy.js"></script></head>
+<body><header><div><a class="brand" href="index.html"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#f65a26" d="M1 9 16 1l15 8-15 8zM1 16l4-2 11 6 11-6 4 2-15 8zM1 23l4-2 11 6 11-6 4 2-15 8z"/></svg>flat-rpc</a><a href="https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1">v0.1.0-beta.1</a><a href="https://github.com/GenrikhFetischev/flat-rpc">GitHub ↗</a></div></header>
+<div class="layout"><nav aria-label="Documentation">
+<small>Documentation</small>
+<a href="index.html" >Overview</a><a href="tutorial.html" >Your first call</a><a href="extend.html" >Add a method</a><a href="browser.html" >Browser & WebSocket</a><a href="reference.html" aria-current="page">Reference</a>
+<small>Packages</small><a href="https://crates.io/crates/flat-rpc">crates.io ↗</a><a href="https://www.npmjs.com/package/flat-rpc">npm ↗</a></nav>
+<main><small>05 &nbsp; / &nbsp; Reference</small><h1>Types and failure modes</h1>
+<p class="intro">Check how a schema maps to the client and where a failed call stopped.</p>
+<h2>Value mappings</h2>
+<table><thead><tr><th>FlatBuffers</th><th>TypeScript</th><th>Rust</th></tr></thead><tbody>
+<tr><td>long / ulong</td><td>bigint</td><td>i64 / u64</td></tr><tr><td>8–32 bit integers</td><td>number</td><td>Same width and sign</td></tr><tr><td>float / double</td><td>number</td><td>f32 / f64</td></tr><tr><td>bool</td><td>boolean</td><td>bool</td></tr><tr><td>Required string</td><td>string</td><td>String</td></tr><tr><td>Required [ubyte]</td><td>Uint8Array</td><td>Vec&lt;u8&gt;</td></tr><tr><td>Nullable field</td><td>T | null</td><td>Option&lt;T&gt;</td></tr>
+</tbody></table>
+<p>Omitted scalars take their schema defaults. A missing optional vector is null, distinct from an empty array. Structs require every member. A union of tables uses a tagged object with type and value.</p>
+<p>See the <a href="https://github.com/GenrikhFetischev/flat-rpc/blob/v0.1.0-beta.1/tests/integration/scalars/schema.fbs">scalar and compound fixture</a>. Fixed arrays, bit flags, 64-bit enums, vectors of unions, non-table union variants, streaming and custom RPC attributes are unsupported.</p>
+<h2>Handle failures explicitly</h2>
+<p>The generated createClient factory provides throwing and result-returning methods over the same connection. Here the connection points to a Notes service.</p>
+<figure><figcaption>TypeScript · inside an async function<button type="button">Copy</button></figcaption><pre><code>const client = createClient(connection.call);
+const result = await client.safe.notes.get(
+  { key: "hello" }, { timeoutMs: 2000 }
+);
+if (result.ok) console.log(result.value.text);
+else console.error(result.error);</code></pre></figure>
+<ul><li><strong>Before send</strong> — wrong types and missing required values raise TypeError. Overflow, fractional integers and non-finite floats raise RangeError.</li>
+<li><strong>Remote errors</strong> — inspect RpcError.remoteCode. Notebook uses 1000 for missing notes, 1001 for duplicates and 1003 for denied writes. These codes belong to the example.</li>
+<li><strong>After receipt</strong> — structural verification can still reject the payload. Validate domain rules separately.</li></ul>
+<h2>Keep generated code current</h2>
+<p>Run this from the tutorial directory to check existing bindings without rewriting them. Offline mode requires a local or cached compiler.</p>
+<figure><figcaption>Terminal<button type="button">Copy</button></figcaption><pre><code>flat-rpc generate schema.fbs --ts generated --check --offline</code></pre></figure>
+<p>Further reading · <a href="https://github.com/GenrikhFetischev/flat-rpc/blob/v0.1.0-beta.1/crates/flat-rpc-server/README.md">Rust dispatch</a> · <a href="https://github.com/GenrikhFetischev/flat-rpc#observe-calls">Observability</a> · <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/perf">Performance measurements</a></p>
+<footer><a href="index.html">Overview →</a></footer></main></div></body></html>

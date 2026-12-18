@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run two browser sessions | flat-rpc</title><link rel="stylesheet" href="style.css"><script defer src="copy.js"></script></head>
+<body><header><div><a class="brand" href="index.html"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="#f65a26" d="M1 9 16 1l15 8-15 8zM1 16l4-2 11 6 11-6 4 2-15 8zM1 23l4-2 11 6 11-6 4 2-15 8z"/></svg>flat-rpc</a><a href="https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1">v0.1.0-beta.1</a><a href="https://github.com/GenrikhFetischev/flat-rpc">GitHub ↗</a></div></header>
+<div class="layout"><nav aria-label="Documentation">
+<small>Documentation</small>
+<a href="index.html" >Overview</a><a href="tutorial.html" >Your first call</a><a href="extend.html" >Add a method</a><a href="browser.html" aria-current="page">Browser & WebSocket</a><a href="reference.html" >Reference</a>
+<small>Packages</small><a href="https://crates.io/crates/flat-rpc">crates.io ↗</a><a href="https://www.npmjs.com/package/flat-rpc">npm ↗</a></nav>
+<main><small>04 &nbsp; / &nbsp; Browser & WebSocket</small><h1>Run two browser sessions</h1>
+<p class="intro">Move from a single local process to a shared Rust listener. Follow a writer and a reader through the same notebook.</p>
+<h2>Run the browser test</h2>
+<p>In a separate directory, clone the beta. Use stable Rust, Node 26.15.1 with npm and curl. The script installs dependencies and headless Chromium, runs the checks and shuts down both listeners.</p>
+<figure><figcaption>Terminal<button type="button">Copy</button></figcaption><pre><code>git clone --branch v0.1.0-beta.1 --depth 1 https://github.com/GenrikhFetischev/flat-rpc.git
+cd flat-rpc
+sh examples/notes/check.sh --browser</code></pre></figure>
+<p>Look for <code>two browser clients exercise Notes CRUD, authorization and recovery</code> and zero failures. To use installed Chrome, prefix the last command with <code>BROWSER_CHANNEL=chrome</code>.</p>
+<h2>Follow a write</h2>
+<p>Compare <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/crud.fbs">Notebook</a> with Notes. Create and Update require both key and text. Inside a browser module with a WebSocket URL and a writer session, the sequence looks like this.</p>
+<figure><figcaption>TypeScript · writer example<button type="button">Copy</button></figcaption><pre><code>import { connectWebSocket } from "flat-rpc/websocket";
+import { createNotebookClient } from "./generated/crud/rpc.js";
+
+async function edit(url: string) {
+  const connection = await connectWebSocket(url);
+  try {
+    const book = createNotebookClient(connection.call);
+    const key = { key: "today" };
+    await book.create({ ...key, text: "first" });
+    const saved = await book.get(key, { timeoutMs: 2000 });
+    await book.update({ ...key, text: saved.text + " draft" });
+    await book.delete(key);
+  } finally {
+    connection.close();
+  }
+}</code></pre></figure>
+<p>Trace the route through the <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/examples/websocket.rs">listener</a> into the <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/examples/websocket/notebook.rs">handler</a>. A reader can fetch the saved value while it exists. The server rejects a reader’s write before the handler runs.</p>
+<h2>When a reply goes missing</h2>
+<p>The <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/browser.mjs">browser test</a> drops a connection after Create commits. A disconnect with <code>outcomeUnknown</code> means the write may already have succeeded. Reconnect, read the key and compare the stored value. Reconnect is opt-in and never replays requests.</p>
+<p>Aborting via <code>{ signal: controller.signal }</code> stops local waiting. It cannot undo a write. Replace the demo’s forgeable cookies and in-memory store with authenticated sessions, access checks, TLS and durable storage before deployment.</p>
+<footer><a href="reference.html">Reference →</a></footer></main></div></body></html>
