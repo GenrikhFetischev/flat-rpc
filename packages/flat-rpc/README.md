@@ -1,8 +1,8 @@
-# flat-rpc TypeScript client
+# flat-rpc JavaScript and TypeScript runtime
 
-Generated bindings also require `flatbuffers@25.9.23`. The `npx flat-rpc` command delegates to the separately installed Rust CLI at `$CARGO_HOME/bin/flat-rpc` or `~/.cargo/bin/flat-rpc`. Set `FLAT_RPC_CLI` to override the executable.
+Install the FlatBuffers peer alongside the runtime. The packed runtime is tested with `flatbuffers@25.2.10` and `flatbuffers@25.9.23`. Only the Node server adapter needs the optional `ws` peer. The `npx flat-rpc` command delegates to the separately installed Rust CLI at `$CARGO_HOME/bin/flat-rpc` or `~/.cargo/bin/flat-rpc`. Set `FLAT_RPC_CLI` to override the executable.
 
-From the repository root, run `npm ci --ignore-scripts` and `npm test`. The workspace builds a browser-compatible module without runtime dependencies.
+From the repository root, run `npm ci --ignore-scripts` and `npm test`. The browser entry point loads without Node dependencies or a global WebSocket constructor.
 
 ```ts
 import { encode, decode } from "flat-rpc/wire";

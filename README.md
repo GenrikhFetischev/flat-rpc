@@ -208,7 +208,7 @@ connection.close();
 
 The state factory runs once per call and can capture authenticated connection data. Register middleware with `server.use(layer)` or pass `{ middleware: [layer], methods: { get: { middleware: [otherLayer] } } }` as the third registration argument. Each async layer receives `(ctx, next)`. Use `await next()` once to continue or throw an application error to reject the call. Server layers wrap service layers, which wrap method layers. Request verification runs before the handler.
 
-The current in-memory responder has no handler timeout or disconnect cancellation. The call context exposes `deadline` as `Infinity` and its `signal` stays active. Caller cancellation only stops the caller from waiting.
+For an asynchronous connection hook, await `connection.ready` before calling methods. The in-memory responder exposes the handler deadline through `ctx.deadline` and aborts `ctx.signal` on timeout or disconnect. Caller cancellation only stops the caller from waiting.
 
 With `--ts-role both`, import from `rpc-client.js` or `rpc-server.js` to load a single role. They share `rpc-contracts.ts` and the payload bindings. The `rpc.ts` entry point re-exports both roles.
 

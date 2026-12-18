@@ -35,3 +35,23 @@ The second command reads locked Cargo metadata and writes a review bundle to `ta
 - The npm runtime currently has no production dependencies. Generated clients import FlatBuffers separately. The examples, test tools and downloaded flatc binaries are outside this Cargo inventory. Review their licenses separately if bundling them. Keep third-party terms distinct from the project license.
 
 Recheck the final tarballs after packaging changes. No credentials, uploads or registry changes are needed for these local checks.
+
+## Packed JavaScript runtime
+
+Install `flat-rpc` with `flatbuffers` 25.2.10 or 25.9.23. Only consumers of
+`flat-rpc/node` need the optional `ws` peer (^8.23.3).
+
+With Node.js, Bun and Deno on PATH, run the following from the repository root.
+
+```sh
+npm ci --ignore-scripts
+npm ci --ignore-scripts --prefix packages/flat-rpc/test/workers
+packages/flat-rpc/test/workers/node_modules/.bin/playwright install --only-shell chromium
+npm run test:packed -w flat-rpc
+```
+
+For each supported peer version the check installs the tarball in a fresh
+temporary project. Bun, Deno, Workers (Miniflare) and Chromium run before
+installing `ws` for Node. Chromium imports the browser bundle with the
+WebSocket global removed. Each host exercises the caller and responder
+through `flat-rpc/testing` and decodes a framework error.
