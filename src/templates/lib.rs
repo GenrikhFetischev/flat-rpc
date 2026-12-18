@@ -2,6 +2,11 @@
 pub mod schema {
     include!("bindings/schema_generated.rs");
 }
-include!("bindings/rpc.rs");
+#[allow(dead_code)]
+mod rpc {
+    include!("bindings/rpc.rs");
+}
+
+use rpc::*;
 
 use schema::demo::MessageT;

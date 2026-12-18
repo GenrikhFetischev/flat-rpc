@@ -1,4 +1,5 @@
 use clap::ValueEnum;
+use flat_rpc_compiler::Role;
 use std::{
     fs,
     io::{self, Write},
@@ -46,6 +47,14 @@ fn choose<T: ValueEnum>(value: Option<T>, prompt: &str, json: bool) -> Result<T,
     T::from_str(line.trim(), true)
 }
 
+fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Client => "client",
+        Role::Server => "server",
+        Role::Both => "both",
+    }
+}
+
 impl Options {
     pub fn run(self, json: bool) -> Result<(), String> {
         let caller = choose(self.caller, "Caller (rust/typescript)", json)?;
@@ -69,9 +78,9 @@ impl Options {
             return Err("In-memory requires the same language for both roles".into());
         }
         let role = |language| match (caller == language, responder == language) {
-            (true, true) => Some("both"),
-            (true, false) => Some("client"),
-            (false, true) => Some("server"),
+            (true, true) => Some(Role::Both),
+            (true, false) => Some(Role::Client),
+            (false, true) => Some(Role::Server),
             _ => None,
         };
         let mut files = vec![(
@@ -81,7 +90,8 @@ impl Options {
         let version = env!("CARGO_PKG_VERSION");
         if let Some(role) = role(Language::Rust) {
             config.push_str(&format!(
-                "[rust]\noutput = \"src/bindings\"\nrole = \"{role}\"\n"
+                "[rust]\noutput = \"src/bindings\"\nrole = \"{}\"\n",
+                role_name(role)
             ));
             let runtime = if let Some(repo) = &local {
                 let path = repo.join("crates/flat-rpc");
@@ -94,9 +104,9 @@ impl Options {
             };
             let features = match (memory, role) {
                 (true, _) => r#""in-memory""#,
-                (_, "both") => r#""websocket", "server", "client""#,
-                (_, "client") => r#""websocket", "client""#,
-                _ => r#""websocket", "server""#,
+                (false, Role::Both) => r#""websocket", "server", "client""#,
+                (false, Role::Client) => r#""websocket", "client""#,
+                (false, Role::Server) => r#""websocket", "server""#,
             };
             files.push((
                 "Cargo.toml",
@@ -134,7 +144,8 @@ impl Options {
         }
         if let Some(role) = role(Language::Typescript) {
             config.push_str(&format!(
-                "[typescript]\noutput = \"bindings\"\nrole = \"{role}\"\n"
+                "[typescript]\noutput = \"bindings\"\nrole = \"{}\"\n",
+                role_name(role)
             ));
             let runtime = if let Some(repo) = &local {
                 let path = repo.join("packages/flat-rpc");
@@ -151,10 +162,24 @@ impl Options {
                     .replace("@RUNTIME@", &serde_json::json!(runtime).to_string()),
             ));
             if memory {
-                files.push(("memory.ts", include_str!("templates/memory.ts").into()))
+                files.push((
+                    "memory.ts",
+                    concat!(
+                        include_str!("templates/memory.ts"),
+                        include_str!("templates/call.ts")
+                    )
+                    .into(),
+                ))
             } else {
                 if caller == Language::Typescript {
-                    files.push(("caller.ts", include_str!("templates/caller.ts").into()))
+                    files.push((
+                        "caller.ts",
+                        concat!(
+                            include_str!("templates/caller.ts"),
+                            include_str!("templates/call.ts")
+                        )
+                        .into(),
+                    ))
                 }
                 if responder == Language::Typescript {
                     files.push((
@@ -163,7 +188,7 @@ impl Options {
                     ))
                 }
             }
-            verify.push_str("from glob import glob\nrun(['npm', 'install', '--install-links'], check=True)\nrun(['node_modules/.bin/tsc', '--strict', '--types', 'node', '--module', 'nodenext', '--outDir', 'dist', *glob('*.ts')], check=True)\n");
+            verify.push_str(include_str!("templates/typescript.py"));
         }
         let command = |language, bin: &str| match language {
             Language::Rust => format!("['target/debug/{bin}']"),
