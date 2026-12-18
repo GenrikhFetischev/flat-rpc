@@ -160,3 +160,6 @@ impl RequestDecoder {
         Ok(frame)
     }
 }
+
+/// Read v1 error metadata after decoding an error frame.
+pub use errors::root_as_rpc_error;
