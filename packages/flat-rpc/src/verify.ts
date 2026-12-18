@@ -137,13 +137,17 @@ function verify(bytes: Uint8Array, layout: Layout, root: number) {
   record(root, pointer(0), 1);
 }
 
+export function verifyRequest(bytes: Uint8Array, layout: Layout, root: number): Uint8Array {
+  // Keep the checked view stable even for shared memory or unaligned adapters.
+  const body = bytes.byteOffset % 8 || !(bytes.buffer instanceof ArrayBuffer)
+    ? new Uint8Array(bytes) : bytes;
+  verify(body, layout, root);
+  return body;
+}
+
 export function verifyResponse(bytes: Uint8Array, layout: Layout, root: number): Uint8Array {
   try {
-    // Keep the checked view stable even for shared memory or unaligned adapters.
-    const body = bytes.byteOffset % 8 || !(bytes.buffer instanceof ArrayBuffer)
-      ? new Uint8Array(bytes) : bytes;
-    verify(body, layout, root);
-    return body;
+    return verifyRequest(bytes, layout, root);
   } catch {
     throw new RpcError("InvalidResponse", true);
   }

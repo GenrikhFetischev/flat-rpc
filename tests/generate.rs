@@ -280,7 +280,6 @@ fn unavailable_roles_never_publish_partial_outputs() {
     .unwrap();
     for (flag, section, language, roles) in [
         ("--rust", "rust", "Rust", &["client", "both"][..]),
-        ("--ts", "typescript", "TypeScript", &["server", "both"]),
         (
             "--js",
             "javascript",
@@ -363,5 +362,24 @@ fn aliased_adapter_collision_leaves_no_files() {
         fs::create_dir(dir.join("nested")).unwrap();
         std::os::unix::fs::symlink("../z", dir.join("nested/link")).unwrap();
         check("nested/link/../a.rs/b.ts");
+    }
+}
+
+#[test]
+fn responder_names_cannot_collide_with_class_constructors() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("schema.fbs"),
+        "table Value {} rpc_service Notes { Constructor(Value):Value; }",
+    )
+    .unwrap();
+    for role in ["server", "both"] {
+        let result = generate(
+            dir.path(),
+            &["schema.fbs", "--ts", "out", "--ts-role", role, "--offline"],
+        );
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("Notes.Constructor"));
+        assert!(!dir.path().join("out").exists());
     }
 }

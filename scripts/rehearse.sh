@@ -26,6 +26,7 @@ for name in $(cargo metadata --no-deps --format-version 1 --locked | node -p 'JS
   fi
 done
 npm pack --workspace flat-rpc --pack-destination "$tmp"
+node tests/responders.mjs
 cp examples/notes/schema.fbs examples/notes/build.rs "$tmp/"
 cp examples/notes/src/main.rs "$tmp/src/"
 cd "$tmp"

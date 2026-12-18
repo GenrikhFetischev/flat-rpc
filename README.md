@@ -172,7 +172,11 @@ role = "client"
 output = "generated/rpc.ts"
 ```
 
-CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Only the defaults, Rust server and TypeScript client, currently emit bindings. Other selections, including `--js` with `--js-role` or a `[javascript]` table, fail before publication.
+CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Rust defaults to server and TypeScript defaults to client. TypeScript supports all three roles. Rust client and both, along with `--js` with `--js-role` or a `[javascript]` table, fail before publication.
+
+For TypeScript, `--ts generated --ts-role server` emits `generated/rpc.ts` with a `NotesService` descriptor and a `NotesHandler<State>` interface for the Notes example. Objects and classes can implement handlers with a plain request and optional-to-use call context. Return a plain response or a promise. Blocking synchronous work stalls the event loop. Dispatch is tracked in #67.
+
+With `--ts-role both`, import from `rpc-client.js` or `rpc-server.js` to load a single role. They share `rpc-contracts.ts` and the payload bindings. The `rpc.ts` entry point re-exports both roles.
 
 For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. It checks files expected from the current schema only, so it cannot identify obsolete files left by removed tables. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.
 

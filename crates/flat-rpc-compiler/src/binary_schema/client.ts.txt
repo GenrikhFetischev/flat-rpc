@@ -15,7 +15,3 @@ function safe<I, O>(method: (request: I, options?: CallOptions) => Promise<O>) {
     catch (error) { return { ok: false, error }; }
   };
 }
-
-type Plain<T> = T extends Uint8Array ? string :
-  T extends (infer Item)[] ? Plain<Item>[] :
-  T extends object ? { [K in keyof T as K extends "pack" ? never : K]: Plain<T[K]> } : T;

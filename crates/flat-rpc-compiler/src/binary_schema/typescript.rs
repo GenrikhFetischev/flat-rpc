@@ -6,16 +6,43 @@ fn binding_id(table: &str) -> String {
     table.replace('.', "_")
 }
 
-pub fn generate(model: &Model) -> String {
+fn codecs<'a>(
+    model: &'a Model,
+    server: bool,
+    shared: Option<&str>,
+) -> (String, super::layout::Layout<'a>) {
+    let (encode, decode) = if server {
+        (&model.outputs, &model.inputs)
+    } else {
+        (&model.inputs, &model.outputs)
+    };
     let mut out = String::new();
     for (path, alias) in &model.imports {
         writeln!(out, r#"import * as fb{alias} from "./{path}.js";"#).unwrap();
     }
-    let layout = super::layout::Layout::new(&model.outputs);
-    layout.typescript(&mut out);
-    out.push_str(include_str!("client.ts.txt"));
-    if model
-        .outputs
+    let layout = super::layout::Layout::new(decode);
+    layout.typescript(&mut out, server);
+    if server {
+        out.push_str("import { Builder, ByteBuffer } from \"flatbuffers\";\nimport type { CallContext } from \"flat-rpc/server\";\n");
+    } else {
+        out.push_str(include_str!("client.ts.txt"));
+        out.push('\n');
+    }
+    if let Some(module) = shared {
+        for (prefix, records) in [("Input", encode), ("Output", decode)] {
+            for table in records.keys() {
+                writeln!(
+                    out,
+                    "import type {{ {prefix}_{} }} from \"./{module}-contracts.js\";",
+                    binding_id(table)
+                )
+                .unwrap();
+            }
+        }
+    } else {
+        out.push_str(include_str!("plain.ts.txt"));
+    }
+    if decode
         .values()
         .any(|payload| payload.fields.iter().any(|f| f.vector && !f.is_bytes()))
     {
@@ -29,12 +56,23 @@ function readVector<T>(buffer: ByteBuffer, length: number, read: (index: number)
 "#,
         );
     }
-    for (table, fields) in &model.inputs {
-        input(&mut out, table, &fields.fields, fields.inline);
+    for (table, fields) in encode {
+        if shared.is_none() {
+            interface(&mut out, table, &fields.fields, "Input");
+        }
+        input(&mut out, table, &fields.fields, fields.inline, server);
     }
-    for (table, fields) in &model.outputs {
+    for (table, fields) in decode {
+        if shared.is_none() {
+            interface(&mut out, table, &fields.fields, "Output");
+        }
         output(&mut out, table, &fields.fields);
     }
+    (out, layout)
+}
+
+pub fn generate(model: &Model, shared: Option<&str>) -> String {
+    let (mut out, layout) = codecs(model, false, shared);
     let mut setup = String::new();
     let mut clients = String::new();
     let mut safe = String::new();
@@ -190,17 +228,17 @@ impl Field {
 
 // Use flatc's table methods to keep absent byte vectors distinct from empty ones.
 // All child offsets must be complete before starting the containing table.
-fn input(out: &mut String, table: &str, fields: &[Field], inline: bool) {
+fn input(out: &mut String, table: &str, fields: &[Field], inline: bool, server: bool) {
     let id = binding_id(table);
     let class = table.rsplit('.').next().unwrap();
-    writeln!(out, "interface Input_{id} {{").unwrap();
+
     let mut prepare = String::new();
+    if server {
+        prepare.push_str("  if (typeof value !== \"object\" || value === null || Array.isArray(value)) throw new TypeError(\"expected response object\");\n");
+    }
     let mut add = String::new();
     for field in fields {
         let name = &field.name;
-        let optional = if field.required { "" } else { "?" };
-        let ty = field.public_type(table, "Input");
-        writeln!(out, "  {name}{optional}: {ty};").unwrap();
         if field.required {
             writeln!(
                 prepare,
@@ -269,23 +307,25 @@ fn input(out: &mut String, table: &str, fields: &[Field], inline: bool) {
             })
             .collect::<Vec<_>>()
             .join(", ");
-        writeln!(out, "}}\nfunction parts_{id}(value: Input_{id}) {{\n{prepare}  return [{args}] as const;\n}}\nfunction build_{id}(builder: Builder, value: Input_{id}): number {{\n  return {table}.create{class}(builder, ...parts_{id}(value));\n}}\n").unwrap();
+        writeln!(out, "function parts_{id}(value: Input_{id}) {{\n{prepare}  return [{args}] as const;\n}}\nfunction build_{id}(builder: Builder, value: Input_{id}): number {{\n  return {table}.create{class}(builder, ...parts_{id}(value));\n}}\n").unwrap();
         return;
     }
-    writeln!(out, "}}\nfunction build_{id}(builder: Builder, value: Input_{id}): number {{\n{prepare}  {table}.start{class}(builder);\n{add}  return {table}.end{class}(builder);\n}}\n").unwrap();
+    writeln!(out, "function build_{id}(builder: Builder, value: Input_{id}): number {{\n{prepare}  {table}.start{class}(builder);\n{add}  return {table}.end{class}(builder);\n}}\n").unwrap();
 }
 
 fn output(out: &mut String, table: &str, fields: &[Field]) {
     let id = binding_id(table);
-    writeln!(out, "interface Output_{id} {{").unwrap();
+
     let mut assignments = String::new();
     for field in fields {
         let name = &field.name;
-        let ty = field.public_type(table, "Output");
-        writeln!(out, "  {name}: {ty};").unwrap();
         writeln!(assignments, "    {name}: {},", field.read()).unwrap();
     }
-    writeln!(out, "}}\nfunction read_{id}(value: {table}): Output_{id} {{\n  return {{\n{assignments}  }};\n}}\n").unwrap();
+    writeln!(
+        out,
+        "function read_{id}(value: {table}): Output_{id} {{\n  return {{\n{assignments}  }};\n}}\n"
+    )
+    .unwrap();
 }
 
 // Validate before flatc's builder can coerce or truncate a JavaScript value.
@@ -367,4 +407,84 @@ fn validate_scalar(out: &mut String, field: &Field, v: &str) {
         )
         .unwrap();
     }
+}
+
+pub fn server(model: &Model, shared: Option<&str>) -> Result<String, String> {
+    let (mut out, layout) = codecs(model, true, shared);
+    for service in &model.services {
+        let name = service
+            .name
+            .strip_suffix("Service")
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&service.name);
+        let mut methods = String::new();
+        writeln!(out, "export interface {name}Handler<State = unknown> {{").unwrap();
+        for method in &service.methods {
+            let key = &method.ts;
+            if key == "constructor" {
+                return Err(format!("reserved responder method: {}", method.route));
+            }
+            let req = &method.request.ts;
+            let table = &method.request.name;
+            let request = binding_id(req);
+            let response = binding_id(&method.response.ts);
+            let index = layout.index(req);
+            let route = &method.route;
+            writeln!(out, "  {key}(request: Output_{request}, context: CallContext<State>): Input_{response} | Promise<Input_{response}>;").unwrap();
+            writeln!(
+                methods,
+                r#"    {key}: {{
+      route: "{route}",
+      decode(bytes: Uint8Array): Output_{request} {{
+        const checked = verifyRequest(bytes, requests, {index});
+        return read_{request}({req}.getRootAs{table}(new ByteBuffer(checked)));
+      }},
+      encode(value: Input_{response}): Uint8Array {{
+        const builder = new Builder();
+        builder.finish(build_{response}(builder, value));
+        return builder.asUint8Array();
+      }},
+    }},"#
+            )
+            .unwrap();
+        }
+        writeln!(out, "}}\nexport const {name}Service = {{\n  name: {:?},\n  methods: {{\n{methods}  }},\n}} as const;", service.qualified_name).unwrap();
+    }
+    Ok(out)
+}
+
+fn interface(out: &mut String, table: &str, fields: &[Field], prefix: &str) {
+    writeln!(out, "interface {prefix}_{} {{", binding_id(table)).unwrap();
+    for field in fields {
+        let optional = if prefix == "Input" && !field.required {
+            "?"
+        } else {
+            ""
+        };
+        writeln!(
+            out,
+            "  {}{optional}: {};",
+            field.name,
+            field.public_type(table, prefix)
+        )
+        .unwrap();
+    }
+    out.push_str("}\n");
+}
+
+pub fn contracts(model: &Model) -> String {
+    let mut out = String::new();
+    for (path, alias) in &model.imports {
+        writeln!(out, r#"import type * as fb{alias} from "./{path}.js";"#).unwrap();
+    }
+    out.push_str(include_str!("plain.ts.txt"));
+    let records: std::collections::BTreeMap<_, _> =
+        model.inputs.iter().chain(&model.outputs).collect();
+    for (table, payload) in records {
+        for prefix in ["Input", "Output"] {
+            out.push_str("export ");
+            interface(&mut out, table, &payload.fields, prefix);
+        }
+    }
+    out
 }
