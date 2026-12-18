@@ -9,3 +9,6 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 flat-rpc-compiler = { version = "=0.1.0-beta.1", path = "../flat-rpc-compiler" }
+
+[dev-dependencies]
+tempfile = "3.27.0"

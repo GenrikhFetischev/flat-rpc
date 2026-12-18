@@ -264,6 +264,7 @@ name = "flat-rpc-build"
 version = "0.1.0-beta.1"
 dependencies = [
  "flat-rpc-compiler",
+ "tempfile",
 ]
 
 [[package]]
