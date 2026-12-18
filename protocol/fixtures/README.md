@@ -24,3 +24,11 @@ For each boundary, accept the first size and reject the second as a connection e
 ## Reproduction
 
 Run `sh examples/notes/check.sh` from the repository root. CI checks the pinned TS writer against the committed bytes and independently verifies prefix literals and payloads in Rust. Codec rejection tests consume these recipes in A3 and A4. To refresh after an intentional protocol change, run `cd examples/notes && node compare.mjs --write` after generating bindings, review the binary changes and rerun the full check.
+
+## Complete-message conformance
+
+Run `cargo test -p flat-rpc-core --test wire` and `npm test -w flat-rpc` from the repository root. Both suites consume these additional fields in [cases.json](cases.json).
+
+- `shifts` gives the start offsets for views of golden, malformed and metadata frames. Keep one extra byte after the view so an accidental read to the end of storage is observable.
+- Each `requests` row starts a fresh responder connection. Replace bytes 4–7 of get.bin with each ID in little-endian order. Accept the first `accepted` messages. Any remaining message terminates the connection.
+- `metadata.hex` is one complete error reply for call 1. Its unknown framework code, opaque details and maximum unsigned retry delay must survive decoding. Re-encode the frame using its original body and compare every byte.

@@ -1,4 +1,18 @@
 {
+  "shifts": [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  "metadata": {
+    "hex": "0103000001000000100000000c00140012000c00080004000c000000ffffffff0c000000100000000000e7030300000000ff2a00040000006275737900000000",
+    "code": 999,
+    "message": "busy",
+    "details": [0, 255, 42],
+    "retryAfterMs": 4294967295
+  },
+  "requests": [
+    { "ids": [1, 3, 4294967295], "accepted": 3 },
+    { "ids": [7, 7], "accepted": 1 },
+    { "ids": [1, 8, 2], "accepted": 2 },
+    { "ids": [4294967295, 1], "accepted": 1 }
+  ],
   "truncateHeaderTo": [0, 1, 2, 3, 4, 5, 6, 7],
   "invalid": [
     { "case": "unsupported version", "base": "get", "offset": 0, "hex": "02" },

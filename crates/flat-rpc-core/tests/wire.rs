@@ -24,16 +24,28 @@ fn round_trip_golden_frames() {
             8,
         ),
     ] {
-        let frame = Frame::decode(bytes, DEFAULT_LIMIT).unwrap();
-        assert_eq!(
-            frame,
-            Frame {
-                id,
-                kind,
-                body: &bytes[offset..]
-            }
-        );
-        assert_eq!(frame.encode(DEFAULT_LIMIT).unwrap(), bytes);
+        shifted_views(bytes, |view| {
+            let frame = Frame::decode(view, DEFAULT_LIMIT).unwrap();
+            assert_eq!(
+                frame,
+                Frame {
+                    id,
+                    kind,
+                    body: &bytes[offset..]
+                }
+            );
+            assert_eq!(frame.encode(DEFAULT_LIMIT).unwrap(), bytes);
+        });
+    }
+}
+
+fn shifted_views(bytes: &[u8], mut check: impl FnMut(&[u8])) {
+    for shift in cases()["shifts"].as_array().unwrap() {
+        let start = shift.as_u64().unwrap() as usize;
+        let mut storage = vec![0xff; start + bytes.len() + 1];
+        let view = &mut storage[start..start + bytes.len()];
+        view.copy_from_slice(bytes);
+        check(view);
     }
 }
 
@@ -58,11 +70,12 @@ fn rejects_malformed_corpus() {
         } else {
             let start = case["offset"].as_u64().unwrap() as usize;
             let hex = case["hex"].as_str().unwrap();
-            for i in (0..hex.len()).step_by(2) {
-                bytes[start + i / 2] = u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
-            }
+            let patch = from_hex(hex);
+            bytes[start..start + patch.len()].copy_from_slice(&patch);
         }
-        assert!(Frame::decode(&bytes, DEFAULT_LIMIT).is_err(), "{case}");
+        shifted_views(&bytes, |view| {
+            assert!(Frame::decode(view, DEFAULT_LIMIT).is_err(), "{case}")
+        });
     }
 }
 
@@ -146,4 +159,54 @@ fn route_and_configured_limit_edges() {
         .encode(DEFAULT_LIMIT)
         .is_err());
     }
+}
+
+#[test]
+fn requests_are_increasing_per_connection() {
+    for case in cases()["requests"].as_array().unwrap() {
+        let mut requests = flat_rpc_core::RequestDecoder::default();
+        for (i, id) in case["ids"].as_array().unwrap().iter().enumerate() {
+            let mut bytes = GET.to_vec();
+            let id = u32::try_from(id.as_u64().unwrap()).unwrap();
+            bytes[4..8].copy_from_slice(&id.to_le_bytes());
+            let result = requests.decode(&bytes, DEFAULT_LIMIT);
+            if i < case["accepted"].as_u64().unwrap() as usize {
+                assert_eq!(result.unwrap().id, id);
+            } else {
+                assert!(result.is_err());
+            }
+        }
+    }
+    for reply in ["note", "error"] {
+        let bytes = std::fs::read(format!("../../protocol/fixtures/{reply}.bin")).unwrap();
+        assert!(flat_rpc_core::RequestDecoder::default()
+            .decode(&bytes, DEFAULT_LIMIT)
+            .is_err());
+    }
+}
+
+fn from_hex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn shifted_error_metadata() {
+    let case = &cases()["metadata"];
+    let bytes = from_hex(case["hex"].as_str().unwrap());
+    shifted_views(&bytes, |view| {
+        let frame = Frame::decode(view, DEFAULT_LIMIT).unwrap();
+        assert_eq!(frame.kind, Kind::Error);
+        assert_eq!(frame.encode(DEFAULT_LIMIT).unwrap(), bytes);
+        let error = errors::root_as_rpc_error(frame.body).unwrap();
+        assert_eq!(case["code"], error.code());
+        assert_eq!(case["message"], error.message().unwrap());
+        assert_eq!(case["retryAfterMs"], error.retry_after_ms());
+        assert_eq!(
+            case["details"],
+            serde_json::json!(error.details().unwrap().bytes())
+        );
+    });
 }

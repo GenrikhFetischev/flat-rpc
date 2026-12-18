@@ -20,6 +20,21 @@ Reserve kinds 4 Event, 5 Cancel, 6 Stream item and 7 Stream end. Treat them as u
 
 Request and success bodies contain one ordinary FlatBuffer for the declared table. Pass the exact body slice to the decoder. Check that the route and all padding fit before slicing. Reject nonzero padding. Include padding in the size limit. Align the body relative to the frame start for every kind. When a received view starts at a nonzero offset, check the absolute body byteOffset. If it is not divisible by eight, copy the payload into a fresh aligned Uint8Array before using generated vector accessors. Use new Uint8Array(body) for this copy because a Node Buffer slice can share storage.
 
+## Complete-message transport contract
+
+A transport adapter delivers exactly one binary message per read, in send order. Reassemble fragments, preserve boundaries and reject text before delivery. Pass only the indicated view, including when a host reuses a larger buffer. Transfer ownership or copy before reusing storage. The runtime validates framing, handles routing and correlates replies.
+
+| Operation | Rust responder | JavaScript caller |
+| --- | --- | --- |
+| Receive one message | Return `Some(Vec<u8>)` from `read` | Call `connection.receive(view)` |
+| Submit one message | Await `write(bytes)` returning true | `Transport.send(bytes)` returns or resolves |
+| Report a failed write | Return false | Throw or reject |
+| Report connection loss | End reads with `None` | Call `connection.disconnected()` |
+
+Write completion means local acceptance. Honor host backpressure and bound framework queues. Report observable queued bytes through JavaScript `bufferedAmount`. Stop delivery on close and release host resources. Reconnection creates fresh runtime state without replay.
+
+Use one `RequestDecoder` per responder connection in Rust or JavaScript. Decode in delivery order before admission. Request IDs must increase strictly, including across rejected calls. Allow gaps because cancellation can prevent transmission. Close on decode failure, including replies in the request direction. Callers allow replies to arrive out of order and match them by call ID.
+
 ## Error replies
 
 The framework owns the [RpcError root schema](../../protocol/schemas/errors.fbs). Applications need no additional declarations.

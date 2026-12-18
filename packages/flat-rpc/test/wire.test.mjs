@@ -1,10 +1,19 @@
+import { createConnection } from "../dist/client.js";
 import { Builder } from "flatbuffers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { encode, decode } from "../dist/wire.js";
+import { encode, decode, RequestDecoder } from "../dist/wire.js";
 
 const fixtures = new URL("../../../protocol/fixtures/", import.meta.url);
+const corpus = JSON.parse(readFileSync(new URL("cases.json", fixtures)));
+
+function shifted(bytes, shift) {
+  const storage = Buffer.alloc(bytes.length + shift + 1, 0xff);
+  storage.set(bytes, shift);
+  return storage.subarray(shift, shift + bytes.length);
+}
+
 const read = name => readFileSync(new URL(name + ".bin", fixtures));
 
 test("canonical frames round trip even in shifted views", () => {
@@ -15,10 +24,9 @@ test("canonical frames round trip even in shifted views", () => {
     ["error", "error", 3, 8],
   ]) {
     const bytes = read(file);
-    for (const shift of [0, 1, 7, 8]) {
-      const storage = Buffer.alloc(bytes.length + shift + 1);
-      storage.set(bytes, shift);
-      const frame = decode(storage.subarray(shift, shift + bytes.length));
+    for (const shift of corpus.shifts) {
+      const storage = shifted(bytes, shift);
+      const frame = decode(storage);
       assert.equal(frame.id, id);
       assert.equal(frame.kind, kind);
       assert.equal(frame.route, kind === "request" ? "notes.Notes.Get" : undefined);
@@ -30,8 +38,6 @@ test("canonical frames round trip even in shifted views", () => {
   }
 });
 
-const corpus = JSON.parse(readFileSync(new URL("cases.json", fixtures)));
-
 test("malformed frames fail before dispatch", () => {
   for (const n of corpus.truncateHeaderTo) {
     assert.throws(() => decode(read("get").subarray(0, n)), /invalid frame/);
@@ -39,7 +45,9 @@ test("malformed frames fail before dispatch", () => {
   for (const c of corpus.invalid) {
     const bytes = read(c.base);
     if (c.hex) bytes.set(Buffer.from(c.hex, "hex"), c.offset);
-    assert.throws(() => decode(bytes.subarray(0, c.keep)), /invalid frame/, c.case);
+    for (const shift of corpus.shifts) {
+      assert.throws(() => decode(shifted(bytes.subarray(0, c.keep), shift)), /invalid frame/, c.case);
+    }
   }
 });
 
@@ -98,5 +106,45 @@ test("bad error offsets, length prefixes and missing terminators are rejected", 
     const bytes = read("error");
     bytes.fill(255, offset, offset + 4);
     assert.throws(() => decode(bytes), /invalid frame/, String(offset));
+  }
+});
+
+test("one request decoder per connection permits gaps and rejects reuse and replies", () => {
+  for (const { ids, accepted } of corpus.requests) {
+    const requests = new RequestDecoder();
+    ids.forEach((id, i) => {
+      const bytes = read("get");
+      bytes.writeUInt32LE(id, 4);
+      if (i < accepted) assert.equal(requests.decode(bytes).id, id);
+      else assert.throws(() => requests.decode(bytes), /invalid frame/);
+    });
+  }
+  for (const file of ["note", "error"]) {
+    assert.throws(() => new RequestDecoder().decode(read(file)), /invalid frame/);
+  }
+});
+
+test("shifted error replies preserve unknown codes, opaque details and retry guidance", async () => {
+  const { hex, code, message, details, retryAfterMs } = corpus.metadata;
+  const bytes = Buffer.from(hex, "hex");
+  for (const shift of corpus.shifts) {
+    const reply = shifted(bytes, shift);
+    assert.deepEqual(Buffer.from(encode(decode(reply))), bytes);
+    const connection = createConnection({
+      bufferedAmount: 0,
+      send(request) { assert.deepEqual(Buffer.from(request), read("get")); },
+      close() {},
+    });
+    const request = decode(read("get"));
+    const pending = connection.call(request.route, request.body);
+    connection.receive(reply);
+    await assert.rejects(pending, error => {
+      assert.equal(error.code, "RemoteUnknown");
+      assert.equal(error.remoteCode, code);
+      assert.equal(error.message, message);
+      assert.equal(error.retryAfterMs, retryAfterMs);
+      assert.deepEqual([...error.details], details);
+      return true;
+    });
   }
 });
