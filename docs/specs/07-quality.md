@@ -33,9 +33,11 @@ Each row adds a gate to the previous one. Package versions are independent of wi
 | 0.1.0-alpha.2 | Persistent WebSocket calls and failure recovery |
 | 0.1.0-alpha.3 | Generated public APIs, CLI and Cargo build integration |
 | 0.1.0-beta.1 | Complete preview gates and documented compatibility matrix |
-| 0.1.0 | Supported release with clean installs, upgrade guide and release owner |
+| 0.2.0-alpha.N | Resumable releases and documented incremental parity work |
+| 0.2.0-beta.N | Feature-complete parity under qualification against the published beta |
+| 0.2.0 | [Supported release checklist](08-parity.md#supported-release-checklist-q104), clean installs, upgrade guide and release owner |
 | 1.0.0 | External pilot and compatible independent client/server upgrades |
 
-Alpha may break APIs. Document changes and tighten compatibility checks during beta. Before distributing artifacts, include both license texts and MIT OR Apache-2.0 metadata. Verify third-party notices separately. A release gate does not publish artifacts.
+New experimental alpha APIs may change. Preserve the published beta contracts and escalate exceptions for review. Document changes and tighten compatibility checks during beta. Before distributing artifacts, include both license texts and MIT OR Apache-2.0 metadata. Verify third-party notices separately. A release gate does not publish artifacts.
 
 After Notes, demonstrate chat when events are available, a multiplayer example for high-frequency updates, then file transfer once streaming is supported.

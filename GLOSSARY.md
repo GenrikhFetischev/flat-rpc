@@ -61,3 +61,23 @@ A failure defined by flat-rpc, such as an unknown **route** or an overloaded **r
 **Call context**
 
 Information available to the **responder** about a particular **unary call**, its connection and any identity established by the application.
+
+**Generation role**
+
+The client, server or both sets of bindings selected for a language. A client initiates calls. A server registers handlers. Generating both roles does not enable reverse calls on a connection.
+
+**Transport adapter**
+
+The component that exchanges complete frames with a host transport and reports connection lifecycle changes to the runtime.
+
+**Host**
+
+The application environment that owns connection establishment, authentication and resource policy.
+
+**Admission**
+
+The point at which the runtime reserves capacity for a call. A responder that rejects work before admission must not invoke its handler.
+
+**Generation manifest**
+
+A record of generator version, inputs, output paths and content hashes used to identify stale bindings and protect user edits.

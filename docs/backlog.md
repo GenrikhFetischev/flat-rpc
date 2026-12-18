@@ -1,6 +1,8 @@
 # Implementation backlog
 
-Each release heading is a proposed GitHub parent issue. Each row is a child issue with its own acceptance check. IDs are local planning references. Convert dependencies to GitHub issue numbers at publication. Every parent after A also requires the preceding release gate to close before release. Earlier work can proceed when its own blockers clear.
+The [0.2 implementation backlog](parity-backlog.md) supersedes the original release sequence below. Carry E1 and E2 evidence into G9.5. No separate supported 0.1.0 release is planned. F still requires independent external validation after parity.
+
+Each original release heading is a proposed GitHub parent issue. Each row is a child issue with its own acceptance check. IDs are local planning references. Convert dependencies to GitHub issue numbers at publication. Every parent after A also requires the preceding release gate to close before release. Earlier work can proceed when its own blockers clear.
 
 Use the [quality policy](specs/07-quality.md) for all tickets. Start only unblocked tickets. Mark fully specified implementation tickets ready-for-agent, human decisions ready-for-human and unresolved requirements needs-info. Keep parent issues open until all children and release checks pass.
 
@@ -53,7 +55,7 @@ Use the [quality policy](specs/07-quality.md) for all tickets. Start only unbloc
 | D6 | Establish performance baselines | D3, D5 | Run the seeded 10,000-call workload and three-way benchmark. Report CI deltas and propose budgets |
 | D7 | Retire the handwritten compiler path | D2, D3, D5 | Pass migration checks, preserve a recovery revision, remove obsolete dependencies and document wire incompatibility |
 
-## E · 0.1.0 · Supported release
+## E · Distribution readiness carried into 0.2
 
 [Distribution checks](specs/06-distribution.md#acceptance)
 
@@ -68,5 +70,5 @@ Use the [quality policy](specs/07-quality.md) for all tickets. Start only unbloc
 
 | ID | Ticket | Blocked by | Acceptance |
 | --- | --- | --- | --- |
-| F1 | Run an external pilot | E2 | Record adoption friction, workload measurements and any blockers to API stability |
+| F1 | Run an external pilot | E2, G9.5 | Record adoption friction, workload measurements and any blockers to API stability |
 | F2 | Prove independent upgrades | F1 | Pair old clients with new servers and vice versa. Demonstrate a compatible schema rollout without coordinated deployment |
