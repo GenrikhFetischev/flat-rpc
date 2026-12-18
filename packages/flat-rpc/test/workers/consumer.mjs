@@ -10,9 +10,9 @@ export async function check(...adapters) {
     if (typeof fn !== "function") throw Error("Missing runtime export");
   }
   // An unknown route makes the responder encode a FlatBuffers error for the caller.
-  const client = connectInMemory(createServer());
+  const caller = connectInMemory(createServer());
   try {
-    await client.call("Missing.method", new Uint8Array());
+    await caller.call("Missing.method", new Uint8Array());
   } catch (error) {
     if (error instanceof RpcError && error.code === "UnknownMethod") return;
     throw error;

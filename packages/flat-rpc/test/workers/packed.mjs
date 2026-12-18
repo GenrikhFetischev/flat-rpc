@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, copyFileSync, mkdtempSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -11,7 +11,9 @@ const root = mkdtempSync(join(tmpdir(), "flat-rpc-packed-"));
 try {
   execFileSync("npm", ["pack", "--silent", "--pack-destination", root]);
   const archive = join(root, readdirSync(root).find(file => file.endsWith(".tgz")));
-  for (const version of ["25.2.10", "25.9.23"]) {
+  const versions = JSON.parse(readFileSync("package.json", "utf8")).peerDependencies.flatbuffers.split(/\s*\|\|\s*/);
+  for (const version of versions) {
+    assert.match(version, /^\d+\.\d+\.\d+$/, "Test each declared peer as an exact version");
     console.log("Testing packed runtime with flatbuffers", version);
     const cwd = mkdtempSync(join(root, "consumer-"));
     const run = (command, ...args) => execFileSync(command, args, { cwd, stdio: "inherit" });
