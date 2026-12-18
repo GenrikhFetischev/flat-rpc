@@ -18,6 +18,7 @@ if (import.meta.main) {
     { encoding: "utf8", maxBuffer: 16 << 20 }));
   const rows = inventory(packages, dir => readdirSync(dir, {withFileTypes: true})
     .filter(entry => entry.isFile()).map(entry => entry.name));
+  rows.sort((a, b) => Buffer.compare(Buffer.from(a.name + "@" + a.version), Buffer.from(b.name + "@" + b.version)));
   const sections = [];
   for (const row of rows) {
     const title = row.name + " " + row.version;
