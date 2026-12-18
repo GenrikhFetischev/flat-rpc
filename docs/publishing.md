@@ -32,7 +32,7 @@ cargo build --locked -p flat-rpc-cli
 target/debug/flat-rpc flatc
 sh scripts/rehearse.sh
 cargo publish --workspace --locked --dry-run
-npm publish --workspace flat-rpc --access public --dry-run
+npm publish --workspace flat-rpc --access public --dry-run --tag "$(node scripts/release.mjs --package-channel)"
 ```
 
 The [rehearsal](../scripts/rehearse.sh) extracts the Cargo archives outside the repository. Temporary patches point to those extracted crates because first-party dependencies may be unpublished. It installs the CLI, runs the build helper and installs the npm tarball. Third-party dependencies still come from registries or local caches.

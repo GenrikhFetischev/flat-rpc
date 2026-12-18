@@ -156,14 +156,14 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "flat-rpc-build"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "flat-rpc-compiler",
 ]
 
 [[package]]
 name = "flat-rpc-compiler"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "convert_case",
  "flatbuffers-reflection",
@@ -174,14 +174,14 @@ dependencies = [
 
 [[package]]
 name = "flat-rpc-core"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "flatbuffers 26.12.11",
 ]
 
 [[package]]
 name = "flat-rpc-server"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "flat-rpc-core",
  "futures-util",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "flat-rpc-websocket"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 dependencies = [
  "flat-rpc-server",
  "futures-util",

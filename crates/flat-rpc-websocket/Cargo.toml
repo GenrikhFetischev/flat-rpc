@@ -1,6 +1,6 @@
 [package]
 name = "flat-rpc-websocket"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2021"
 description = "WebSocket transport for flat-rpc servers"
 repository = "https://github.com/GenrikhFetischev/flat-rpc"
@@ -8,7 +8,7 @@ publish = ["crates-io"]
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-flat-rpc-server = { version = "=0.1.0", path = "../flat-rpc-server" }
+flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server" }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 tokio = { version = "1", features = ["io-util"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
