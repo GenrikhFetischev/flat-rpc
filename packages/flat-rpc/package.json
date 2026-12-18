@@ -4,8 +4,8 @@
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "scripts": {
-    "build": "tsc --strict --module nodenext --target es2022 --outDir dist --declaration src/deno.ts src/websocket.ts src/verify.ts src/testing.ts src/node.ts",
-    "test:deno": "npm run build && deno test --no-lock --no-check --allow-net=127.0.0.1 test/deno.mjs",
+    "build": "tsc --strict --module nodenext --target es2022 --outDir dist --declaration src/deno.ts src/websocket.ts src/verify.ts src/testing.ts src/node.ts && node link-types.mjs",
+    "test:deno": "npm run build && deno test --no-lock --allow-net=127.0.0.1 test/deno.mjs",
     "prepack": "npm run build",
     "test": "npm run build && node --test --test-timeout=5000 test/*.test.mjs"
   },
