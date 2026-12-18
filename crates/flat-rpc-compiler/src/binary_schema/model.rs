@@ -12,6 +12,7 @@ pub struct Model {
 
 #[derive(Default)]
 pub struct Payload {
+    pub qualified_name: String,
     pub size: usize,
     pub align: usize,
     pub fields: Vec<Field>,
@@ -25,6 +26,7 @@ pub struct Variant {
 }
 
 pub struct Field {
+    pub id: u16,
     pub inline: bool,
     pub offset: u16,
     pub variants: Vec<Variant>,
@@ -60,6 +62,7 @@ pub struct Method {
 }
 
 pub struct Table {
+    pub qualified_name: String,
     pub name: String,
     pub rust: String,
     pub ts: String,
@@ -128,6 +131,7 @@ fn table(
     let next = imports.len();
     let alias = imports.entry(path).or_insert(next);
     Ok(Table {
+        qualified_name: obj.name().into(),
         name: name.into(),
         rust,
         ts: format!("fb{alias}.{name}"),
@@ -243,6 +247,7 @@ fn payload(
         fields.push((
             field.id(),
             Field {
+                id: field.id(),
                 name,
                 inline,
                 offset: field.offset(),
@@ -260,6 +265,7 @@ fn payload(
     tables.insert(
         binding.ts.clone(),
         Payload {
+            qualified_name: obj.name().into(),
             fields: fields.into_iter().map(|(_, f)| f).collect(),
             inline: obj.is_struct(),
             size: if obj.is_struct() {
@@ -278,16 +284,19 @@ fn payload(
 }
 
 pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
+    let model = resolve_contract(bytes)?;
+    if model.services.is_empty() {
+        return Err("missing rpc_service".into());
+    }
+    Ok(model)
+}
+
+pub fn resolve_contract(bytes: &[u8]) -> Result<Model, String> {
     if bytes.len() < 8 || !reflection::schema_buffer_has_identifier(bytes) {
         return Err("expected a BFBS file from flatc -b --schema".into());
     }
     let schema = reflection::root_as_schema(bytes).map_err(|e| e.to_string())?;
-    let mut declarations: Vec<_> = schema
-        .services()
-        .filter(|v| !v.is_empty())
-        .ok_or("missing rpc_service")?
-        .iter()
-        .collect();
+    let mut declarations: Vec<_> = schema.services().into_iter().flatten().collect();
     declarations.sort_by_key(|s| s.name());
     let mut services = Vec::new();
     let mut inputs = BTreeMap::new();

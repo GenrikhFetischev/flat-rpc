@@ -1,3 +1,4 @@
+mod compatibility;
 mod generate;
 
 use clap::Parser;
@@ -6,12 +7,25 @@ use clap::Parser;
 #[derive(Parser, Debug)]
 #[command(version)]
 struct Cli {
+    /// Emit a machine-readable report on stdout.
+    #[arg(long, global = true)]
+    json: bool,
+    #[arg(long, global = true, value_enum, conflicts_with = "json")]
+    format: Option<Format>,
     #[command(subcommand)]
     command: Command,
 }
 
+#[derive(clap::ValueEnum, Clone, Debug)]
+enum Format {
+    Human,
+    Json,
+}
+
 #[derive(clap::Subcommand, Debug)]
 enum Command {
+    /// Check schema evolution in both upgrade directions.
+    CheckCompatibility(compatibility::Options),
     /// Generate Rust and TypeScript bindings from a schema or flat-rpc.toml.
     Generate(generate::Options),
     /// Print the absolute path of a compatible FlatBuffers compiler.
@@ -28,19 +42,95 @@ enum Command {
     },
 }
 
+#[derive(serde::Serialize)]
+struct Diagnostic {
+    id: &'static str,
+    severity: &'static str,
+    message: String,
+    #[serde(flatten)]
+    location: Option<Location>,
+}
+#[derive(serde::Serialize)]
+struct Location {
+    file: String,
+    line: u32,
+    column: u32,
+}
+impl Location {
+    fn parse(line: &str) -> Option<Self> {
+        let (prefix, _) = line.split_once(": error:")?;
+        let (prefix, column) = prefix.rsplit_once(':')?;
+        let (file, line) = prefix.rsplit_once(':')?;
+        Some(Self {
+            file: file.trim().into(),
+            line: line.trim().parse().ok()?,
+            column: column.trim().parse().ok()?,
+        })
+    }
+}
+impl Diagnostic {
+    fn error(id: &'static str, message: String) -> Self {
+        let location = message.lines().find_map(Location::parse);
+        Self {
+            id,
+            severity: "error",
+            message,
+            location,
+        }
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
+    let json = cli.json || matches!(cli.format, Some(Format::Json));
     let result = match cli.command {
-        Command::Generate(options) => options.run(),
+        Command::CheckCompatibility(options) => options.run().map(|report| {
+            if json {
+                println!("{}", serde_json::to_string(&report).unwrap());
+            } else {
+                report.print();
+            }
+            if !report.success {
+                std::process::exit(1);
+            }
+        }),
+        Command::Generate(options) => options.run().map(|()| {
+            if json {
+                println!("{}", serde_json::json!({"success":true,"diagnostics":[]}));
+            }
+        }),
         Command::Flatc {
             flatc,
             offline,
             cache_dir,
-        } => flat_rpc_compiler::resolve(flatc.as_deref(), cache_dir.as_deref(), offline)
-            .map(|path| println!("{}", path.display())),
+        } => flat_rpc_compiler::resolve(flatc.as_deref(), cache_dir.as_deref(), offline).map(
+            |path| {
+                if json {
+                    let path = path.display().to_string();
+                    println!(
+                        "{}",
+                        serde_json::json!({"success":true,"path":path,"diagnostics":[]})
+                    );
+                } else {
+                    println!("{}", path.display());
+                }
+            },
+        ),
     };
     if let Err(message) = result {
-        eprintln!("flat-rpc: {message}");
+        if json {
+            let id = if message.starts_with("flatc failed for ") {
+                "flatc.schema"
+            } else {
+                "compiler.error"
+            };
+            println!(
+                "{}",
+                serde_json::json!({"success":false,"diagnostics":[Diagnostic::error(id,message)]})
+            );
+        } else {
+            eprintln!("flat-rpc: {message}");
+        }
         std::process::exit(1);
     }
 }

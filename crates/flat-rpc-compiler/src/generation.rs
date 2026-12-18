@@ -326,3 +326,28 @@ fn publish(files: Files, check: bool) -> Result<(), String> {
         ))
     }
 }
+
+/// Compile one source contract without publishing any bindings.
+pub fn signatures(
+    compiler: &Path,
+    schema: &Path,
+) -> Result<std::collections::BTreeMap<String, binary_schema::Signature>, String> {
+    let schema = schema
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", schema.display()))?;
+    if schema.extension().and_then(|s| s.to_str()) != Some("fbs") {
+        return Err("expected a .fbs schema".into());
+    }
+    let work = tempfile::tempdir().map_err(|e| e.to_string())?;
+    run(
+        compiler,
+        &schema,
+        work.path(),
+        &["-b", "--schema", "--bfbs-builtins"],
+    )?;
+    let binary = work
+        .path()
+        .join(schema.file_name().unwrap())
+        .with_extension("bfbs");
+    binary_schema::signatures(&fs::read(binary).map_err(|e| e.to_string())?)
+}
