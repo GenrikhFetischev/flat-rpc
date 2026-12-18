@@ -1,11 +1,12 @@
 import { createServer as httpServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 import type { createServer } from "./server.js";
 
 type Responder<State> = Pick<ReturnType<typeof createServer<State>>, "connect">;
 export type NodeOptions<State> = {
   heartbeatMs?: number;
+  perMessageDeflate?: boolean;
   authenticationTimeoutMs?: number;
   maxPendingAuthentications?: number;
   origins: readonly string[];
@@ -34,7 +35,10 @@ export function createUpgradeHandler<State>(rpc: Responder<State>, options: Node
     throw new RangeError("invalid heartbeat interval");
   }
   const origins = new Set(options.origins);
-  const host = new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: 1 << 20 });
+  const host = new WebSocketServer({
+    noServer: true, clientTracking: false, maxPayload: 1 << 20,
+    perMessageDeflate: options.perMessageDeflate === true,
+  });
   return async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const destroy = () => socket.destroy();
     socket.on("error", destroy);
@@ -68,39 +72,45 @@ export function createUpgradeHandler<State>(rpc: Responder<State>, options: Node
       if (socket.destroyed) return;
       socket.off("error", destroy);
       host.handleUpgrade(request, socket, head, ws => {
-        ws.on("error", () => ws.terminate());
-        ws.pause();
-        ws.binaryType = "arraybuffer";
-        const session = rpc.connect(() => state as State, {}, {
-          get bufferedAmount() { return ws.bufferedAmount; },
-          send(bytes) {
-            return new Promise<void>((resolve, reject) => {
-              ws.send(bytes, error => error ? reject(error) : resolve());
-            });
-          },
-          close: () => ws.terminate(),
-        });
-        ws.on("close", session.close);
-        ws.on("message", (data, binary) => {
-          if (!binary || !(data instanceof ArrayBuffer)) return void session.close();
-          void session(new Uint8Array(data)).catch(session.close);
-        });
-        void session.ready.then(() => {
-          if (ws.readyState !== ws.OPEN) return;
-          ws.resume();
-          if (!heartbeatMs) return;
-          let waiting = false;
-          ws.on("pong", () => { waiting = false; });
-          const timer = setInterval(() => {
-            if (waiting || ws.readyState !== ws.OPEN) return void session.close();
-            waiting = true;
-            ws.ping();
-          }, heartbeatMs);
-          ws.once("close", () => clearInterval(timer));
-        }, session.close);
+        startSession(ws, rpc, state as State, heartbeatMs);
       });
     } catch {
       socket.destroy();
     }
   };
+}
+
+function startSession<State>(
+  ws: WebSocket, rpc: Responder<State>, state: State, heartbeatMs?: number,
+) {
+  ws.on("error", () => ws.terminate());
+  ws.pause();
+  ws.binaryType = "arraybuffer";
+  const session = rpc.connect(() => state, {}, {
+    get bufferedAmount() { return ws.bufferedAmount; },
+    send(bytes) {
+      return new Promise<void>((resolve, reject) => {
+        ws.send(bytes, error => error ? reject(error) : resolve());
+      });
+    },
+    close: () => ws.terminate(),
+  });
+  ws.on("close", session.close);
+  ws.on("message", (data, binary) => {
+    if (!binary || !(data instanceof ArrayBuffer)) return void session.close();
+    void session(new Uint8Array(data)).catch(session.close);
+  });
+  void session.ready.then(() => {
+    if (ws.readyState !== ws.OPEN) return;
+    ws.resume();
+    if (!heartbeatMs) return;
+    let waiting = false;
+    ws.on("pong", () => { waiting = false; });
+    const timer = setInterval(() => {
+      if (waiting || ws.readyState !== ws.OPEN) return void session.close();
+      waiting = true;
+      ws.ping();
+    }, heartbeatMs);
+    ws.once("close", () => clearInterval(timer));
+  }, session.close);
 }

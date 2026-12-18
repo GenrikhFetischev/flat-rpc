@@ -138,3 +138,6 @@ to 1024 per upgrade handler and stay charged until settlement.
 Native ping/pong is off by default. When enabled, a missing pong by the next
 interval closes that connection. Incoming messages are capped at 1 MiB and
 the responder accounts for writes until ws reports completion.
+Write completion does not expose OS buffers or confirm peer consumption.
+Compression is disabled by default. Set `perMessageDeflate: true` to negotiate
+it explicitly. The 1 MiB limit still applies after decompression.

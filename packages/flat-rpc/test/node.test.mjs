@@ -34,9 +34,9 @@ test("standalone listener passes authenticated state to handlers", async t => {
   assert.equal(decode((await once(socket, "message"))[0]).body[0], 42);
 });
 
-test("HTTP upgrades check origins before authentication and reject before admission", async t => {
-  let checks = 0, admissions = 0;
-  const rpc = createServer({ onConnect() { admissions++; } });
+test("HTTP upgrades check origins before authentication and reject before session creation", async t => {
+  let checks = 0, connectionsOpened = 0;
+  const rpc = createServer({ onConnect() { connectionsOpened++; } });
   const open = await listen(t, rpc, {
     allowMissingOrigin: false,
     async authenticate() { checks++; return null; },
@@ -46,7 +46,7 @@ test("HTTP upgrades check origins before authentication and reject before admiss
   assert.equal(checks, 0);
   await assert.rejects(open({ origin: "https://example.org" }), /401/);
   assert.equal(checks, 1);
-  assert.equal(admissions, 0);
+  assert.equal(connectionsOpened, 0);
 });
 
 test("HTTP upgrades drop an unanswered heartbeat while another peer continues", async t => {
@@ -92,4 +92,15 @@ test("JavaScript hosts must specify both origin policies", () => {
   const rpc = createServer();
   assert.throws(() => createUpgradeHandler(rpc, { origins: [] }), TypeError);
   assert.throws(() => createUpgradeHandler(rpc, { allowMissingOrigin: true }), TypeError);
+});
+
+test("compression needs explicit opt-in and still bounds decoded messages", async t => {
+  const rpc = createServer();
+  const plain = await (await listen(t, rpc))();
+  assert.equal(plain.extensions, "");
+  const compressed = await (await listen(t, rpc, { perMessageDeflate: true }, true))();
+  assert.equal(compressed.extensions, "permessage-deflate");
+  const closed = once(compressed, "close");
+  compressed.send(Buffer.alloc((1 << 20) + 1), { compress: true });
+  assert.equal((await closed)[0], 1009);
 });
