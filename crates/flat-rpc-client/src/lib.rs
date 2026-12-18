@@ -1,6 +1,7 @@
 //! Transport-independent unary calls over complete binary messages.
 use flat_rpc_core::{Frame, Kind, DEFAULT_LIMIT};
 use futures_util::future::{select, BoxFuture, Either};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -44,6 +45,7 @@ impl std::fmt::Display for ClientError {
 impl std::error::Error for ClientError {}
 pub type Reply = Result<Vec<u8>, ClientError>;
 struct Entry {
+    started: Arc<AtomicBool>,
     queued: Option<Vec<u8>>,
     reply: oneshot::Sender<Reply>,
 }
@@ -291,7 +293,9 @@ impl Connection {
             }
             s.preparing += 1;
         }
+        let started = Arc::new(AtomicBool::new(false));
         let mut slot = Admission {
+            started: started.clone(),
             shared: &self.0,
             active: true,
         };
@@ -325,9 +329,17 @@ impl Connection {
                 Err(error)
             }
             Either::Right((Either::Right(_), _)) => Err(ClientError::Disconnected {
-                outcome_unknown: false,
+                outcome_unknown: started.load(Ordering::Acquire),
             }),
         };
+        if slot.active && result.is_ok() {
+            let mut s = self.0.state.lock().unwrap();
+            if !s.closed {
+                s.preparing -= 1;
+                s.stats.completed += 1;
+            }
+            slot.active = false;
+        }
         result
     }
     async fn enqueue(&self, route: &str, body: &[u8], slot: &mut Admission<'_>) -> Reply {
@@ -368,6 +380,7 @@ impl Connection {
             s.pending.insert(
                 id,
                 Entry {
+                    started: slot.started.clone(),
                     queued: Some(bytes),
                     reply,
                 },
@@ -378,6 +391,7 @@ impl Connection {
     }
 }
 struct Admission<'a> {
+    started: Arc<AtomicBool>,
     shared: &'a Shared,
     active: bool,
 }
@@ -469,7 +483,10 @@ impl Driver {
                     .pending
                     .values_mut()
                     .find(|e| e.queued.is_some())
-                    .and_then(|e| e.queued.take())
+                    .and_then(|e| {
+                        e.started.store(true, Ordering::Release);
+                        e.queued.take()
+                    })
                 {
                     return Some(Write(bytes, self.0.clone(), false));
                 }

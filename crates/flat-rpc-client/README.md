@@ -25,8 +25,10 @@ statistics. Poll calls and the driver concurrently on your executor.
 * Per connection the defaults allow 64 pending entries, 1 MiB per frame and
   4 MiB total queued and transmitting bytes. Budget separately for encoding
   scratch, received frames, owned results and application middleware.
-  Stats count successful and failed wire calls, failed admissions after
-  interceptor short circuits, preflight rejections and deadline expirations.
+  Stats count the wire outcome once queued, or the middleware outcome
+  when a hook returns without sending. Rejections and deadline expirations
+  have separate counters. If shutdown interrupts a hook, the driver records
+  whether transmission started even if the hook retained the wire result.
 * Remote errors retain code, optional message and details, and advisory retry
   delay. Use `RemoteCode::from(code)` to classify unspecified (0), framework
   (1–999, including unknown values), and application (1000–65535) errors.

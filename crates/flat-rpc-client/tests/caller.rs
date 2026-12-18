@@ -206,3 +206,37 @@ fn remote_codes_preserve_unknown_framework_values() {
     assert_eq!(RemoteCode::from(123), RemoteCode::RemoteUnknown(123));
     assert_eq!(RemoteCode::from(1000), RemoteCode::Application(1000));
 }
+#[tokio::test]
+async fn shutdown_during_middleware_cannot_claim_unsent_after_write() {
+    let (c, mut d) = Connection::builder()
+        .interceptor(|_, _, next| {
+            Box::pin(async move {
+                let _ = next.await;
+                std::future::pending().await
+            })
+        })
+        .build()
+        .unwrap();
+    let mut call = c.call("S.a", &[]).into_future();
+    assert!(call.as_mut().now_or_never().is_none());
+    d.next().await.unwrap().sent();
+    drop(d);
+    assert_eq!(
+        call.await,
+        Err(ClientError::Disconnected {
+            outcome_unknown: true
+        })
+    );
+}
+#[tokio::test]
+async fn cached_reply_counts_as_completed_without_sending() {
+    let (c, mut d) = Connection::builder()
+        .interceptor(|_, _, _| Box::pin(async { Ok(vec![3]) }))
+        .build()
+        .unwrap();
+    assert_eq!(c.call("S.a", &[]).await, Ok(vec![3]));
+    assert_eq!(c.stats().completed, 1);
+    assert_eq!(c.stats().failed, 0);
+    assert_eq!(c.pending_count(), 0);
+    assert!(d.next().now_or_never().is_none());
+}
