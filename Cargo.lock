@@ -354,6 +354,7 @@ dependencies = [
  "clap",
  "flat-rpc-compiler",
  "serde",
+ "serde_json",
  "tempfile",
  "toml",
 ]

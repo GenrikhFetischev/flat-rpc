@@ -5,13 +5,17 @@ export function connectInMemory<State>(
   server: ReturnType<typeof createServer<State>>,
   ...args: undefined extends State ? [createState?: () => State] : [createState: () => State]
 ) {
-  const dispatch = server.connect(args[0] ?? (() => undefined as State));
+  const dispatch = server.connect(args[0] ?? (() => undefined as State), {}, {
+    bufferedAmount: 0,
+    send(bytes) { client.receive(bytes); },
+    close() { client.disconnected(); },
+  });
   const client = createConnection({
     bufferedAmount: 0,
     send(bytes) {
-      void dispatch(bytes).then(client.receive, client.disconnected);
+      void dispatch(bytes).catch(client.disconnected);
     },
-    close() {},
+    close() { void dispatch.close(); },
   });
-  return client;
+  return Object.assign(client, { ready: dispatch.ready });
 }
