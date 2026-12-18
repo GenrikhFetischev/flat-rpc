@@ -50,6 +50,8 @@ output = "configured/rpc.ts"
             "schema.fbs",
             "--rust",
             "explicit/rpc.rs",
+            "--rust-role",
+            "server",
             "--ts",
             "explicit/rpc.ts",
             "--offline",
@@ -118,6 +120,8 @@ fn bfbs_only_needs_pre_generated_payloads_and_no_compiler() {
             schema.to_str().unwrap(),
             "--rust",
             "source",
+            "--rust-role",
+            "server",
             "--ts",
             "source",
         ],
@@ -228,7 +232,7 @@ fn legacy_root_union_is_not_used_for_routing() {
 }
 
 #[test]
-fn explicit_roles_override_config_and_preserve_legacy_bindings() {
+fn explicit_roles_override_config_and_select_facade() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     fs::write(
@@ -244,6 +248,7 @@ entry = "schema.fbs"
 [rust]
 output = "unused"
 role = "client"
+runtime_path = "my_rpc"
 [typescript]
 output = "out"
 role = "both"
@@ -257,6 +262,8 @@ role = "both"
             "out",
             "--rust-role",
             "server",
+            "--rust-runtime-path",
+            "flat_rpc",
             "--ts-role",
             "client",
             "--offline",
@@ -265,8 +272,35 @@ role = "both"
     assert!(!dir.join("unused").exists());
     ok(generate(
         dir,
-        &["schema.fbs", "--rust", "out", "--ts", "out", "--check"],
+        &[
+            "schema.fbs",
+            "--rust",
+            "out",
+            "--rust-role",
+            "server",
+            "--ts",
+            "out",
+            "--check",
+        ],
     ));
+    ok(generate(dir, &["--ts-role", "client"]));
+    ok(generate(
+        dir,
+        &[
+            "schema.fbs",
+            "--rust",
+            "unused",
+            "--rust-role",
+            "client",
+            "--rust-runtime-path",
+            "my_rpc",
+            "--check",
+        ],
+    ));
+    ok(generate(dir, &["schema.fbs", "--rust", "legacy"]));
+    assert!(fs::read_to_string(dir.join("legacy/rpc.rs"))
+        .unwrap()
+        .contains("::flat_rpc_server::"));
 }
 
 #[test]
@@ -278,38 +312,25 @@ fn unavailable_roles_never_publish_partial_outputs() {
         include_str!("../examples/notes/schema.fbs"),
     )
     .unwrap();
-    for (flag, section, language, roles) in [
-        ("--rust", "rust", "Rust", &["client", "both"][..]),
-        (
-            "--js",
-            "javascript",
-            "JavaScript",
-            &["client", "server", "both"],
-        ),
-    ] {
-        for role in roles {
-            fs::write(
-                dir.join("flat-rpc.toml"),
-                format!("[schemas]\nentry='schema.fbs'\n[{section}]\noutput='out'\nrole='{role}'"),
-            )
-            .unwrap();
-            for result in [
-                generate(
-                    dir,
-                    &["schema.fbs", flag, "out", &format!("{flag}-role"), role],
+    for role in ["client", "server", "both"] {
+        fs::write(
+            dir.join("flat-rpc.toml"),
+            format!("[schemas]\nentry='schema.fbs'\n[javascript]\noutput='out'\nrole='{role}'"),
+        )
+        .unwrap();
+        for result in [
+            generate(dir, &["schema.fbs", "--js", "out", "--js-role", role]),
+            generate(dir, &[]),
+        ] {
+            assert!(!result.status.success());
+            let message = String::from_utf8_lossy(&result.stderr).to_lowercase();
+            assert!(
+                message.contains(
+                    &format!("JavaScript {role} generation is unavailable").to_lowercase()
                 ),
-                generate(dir, &[]),
-            ] {
-                assert!(!result.status.success());
-                let message = String::from_utf8_lossy(&result.stderr).to_lowercase();
-                assert!(
-                    message.contains(
-                        &format!("{language} {role} generation is unavailable").to_lowercase()
-                    ),
-                    "{message}"
-                );
-                assert!(!dir.join("out").exists());
-            }
+                "{message}"
+            );
+            assert!(!dir.join("out").exists());
         }
     }
 }
@@ -381,5 +402,22 @@ fn responder_names_cannot_collide_with_class_constructors() {
         assert!(!result.status.success());
         assert!(String::from_utf8_lossy(&result.stderr).contains("Notes.Constructor"));
         assert!(!dir.path().join("out").exists());
+    }
+}
+
+#[test]
+fn rust_name_conflicts_stop_before_publishing_payloads() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    for (service, method) in [
+        ("Client", "Get"),
+        ("TypeService", "Get"),
+        ("Other", "New"),
+        ("NotesClient", "Get"),
+    ] {
+        fs::write(dir.join("schema.fbs"),format!("table Key {{}} rpc_service Notes {{ Load(Key):Key; }} rpc_service {service} {{ {method}(Key):Key; }}")).unwrap();
+        let result = generate(dir, &["schema.fbs", "--rust", "out", "--rust-role", "both"]);
+        assert!(!result.status.success());
+        assert!(!dir.join("out").exists());
     }
 }

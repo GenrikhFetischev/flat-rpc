@@ -27,9 +27,13 @@ pub(crate) fn render(model: &model::Model, language: Language) -> String {
     if language == Language::TypeScript {
         return typescript::generate(model, None);
     }
-    let mut out = "pub use ::flat_rpc_server::Failure as RpcError;\n".to_string();
+    server(model, "::flat_rpc_server")
+}
+
+pub(crate) fn server(model: &model::Model, runtime: &str) -> String {
+    let mut out = format!("pub use {runtime}::Failure as RpcError;\n");
     let layout = layout::Layout::new(&model.inputs);
-    layout.rust(&mut out);
+    layout.rust(&mut out, "REQUESTS", &format!("{runtime}::verify"));
     for service in &model.services {
         let name = &service.name;
         let mut arms = String::new();
@@ -41,15 +45,15 @@ pub(crate) fn render(model: &model::Model, language: Language) -> String {
             let index = layout.index(&call.request.ts);
             let res = &call.response.rust;
             out.push_str(&format!(
-                "    async fn {method}(&self, ctx: &::flat_rpc_server::CallContext, request: {req}T) -> Result<{res}T, RpcError>;\n"
+                "    async fn {method}(&self, ctx: &{runtime}::CallContext, request: {req}T) -> Result<{res}T, RpcError>;\n"
             ));
             arms.push_str(&format!(
                 r#"            "{route}" => {{
-                ::flat_rpc_server::verify::request(data, REQUESTS, {index})?;
+                {runtime}::verify::request(data, REQUESTS, {index})?;
                 let options = ::flatbuffers::VerifierOptions {{
-                    max_depth: ::flat_rpc_server::verify::MAX_DEPTH,
-                    max_tables: ::flat_rpc_server::verify::MAX_RECORDS,
-                    max_apparent_size: ::flat_rpc_server::verify::MAX_EXPANDED_BYTES,
+                    max_depth: {runtime}::verify::MAX_DEPTH,
+                    max_tables: {runtime}::verify::MAX_RECORDS,
+                    max_apparent_size: {runtime}::verify::MAX_EXPANDED_BYTES,
                     ..Default::default()
                 }};
                 let request = ::flatbuffers::root_with_opts::<{req}>(&options, data)
@@ -67,8 +71,8 @@ pub(crate) fn render(model: &model::Model, language: Language) -> String {
         let full = &service.qualified_name;
         out.push_str(&format!(
             r#"}}
-pub fn {suffix}_service(handler: &impl {name}) -> ::flat_rpc_server::Service<'_> {{
-    ::flat_rpc_server::Service::new("{full}", async move |ctx, data| {{
+pub fn {suffix}_service(handler: &impl {name}) -> {runtime}::Service<'_> {{
+    {runtime}::Service::new("{full}", async move |ctx, data| {{
         match ctx.route() {{
 {arms}            _ => Err(RpcError::UnknownMethod),
         }}
@@ -78,4 +82,76 @@ pub fn {suffix}_service(handler: &impl {name}) -> ::flat_rpc_server::Service<'_>
         ));
     }
     out
+}
+
+pub(crate) fn runtime_path(path: &str) -> Result<String, String> {
+    let path = path.strip_prefix("::").unwrap_or(path);
+    if !path.split("::").all(model::rust_ident) {
+        return Err("invalid Rust runtime path".into());
+    }
+    Ok(format!("::{path}"))
+}
+
+pub(crate) fn client(model: &model::Model, runtime: &str, both: bool) -> Result<String, String> {
+    use convert_case::{Case, Casing};
+    use std::fmt::Write;
+    let mut out = format!("#[derive(Clone)]\npub struct Client({runtime}::Connection);\n");
+    let layout = layout::Layout::new(&model.outputs);
+    layout.rust(&mut out, "RESPONSES", &format!("{runtime}::wire::verify"));
+    let mut accessors = std::collections::BTreeSet::new();
+    let mut aggregate=format!("impl Client {{\n pub fn new(connection: {runtime}::Connection)->Self {{ Self(connection) }}\n");
+    for service in &model.services {
+        let stem = model::service_stem(&service.name);
+        let name = format!("{stem}Client");
+        let accessor = stem.to_case(Case::Snake);
+        if !accessors.insert(accessor.clone())
+            || !model::rust_ident(&accessor)
+            || accessor == "new"
+            || service.methods.iter().any(|m| m.rust == "new")
+            || both
+                && model
+                    .services
+                    .iter()
+                    .any(|s| s.name == name || s.name == "Client")
+        {
+            return Err(format!("Rust client name collision for {}", service.name));
+        }
+        writeln!(
+            aggregate,
+            " pub fn {accessor}(&self)->{name} {{ {name}::new(self.0.clone()) }}"
+        )
+        .unwrap();
+        writeln!(out,"#[derive(Clone)]\npub struct {name}({runtime}::Connection);\nimpl {name} {{\n pub fn new(connection: {runtime}::Connection)->Self {{Self(connection)}}").unwrap();
+        for call in &service.methods {
+            let method = &call.rust;
+            let req = &call.request.rust;
+            let res = &call.response.rust;
+            let route = &call.route;
+            let index = layout.index(&call.response.ts);
+            writeln!(out,r#" pub fn {method}(&self, request: impl ::std::borrow::Borrow<{req}T>) -> {runtime}::client::Call<'static,{res}T> {{
+    let mut builder=::flatbuffers::FlatBufferBuilder::new();
+    let offset=request.borrow().pack(&mut builder);
+    builder.finish(offset,None);
+    self.0.typed_call("{route}",builder.finished_data().to_vec(),|data| {{
+        use {runtime}::wire::verify;
+        if !verify::valid(&data, RESPONSES, {index}) {{
+            return Err({runtime}::ClientError::InvalidResponse);
+        }}
+        let options = ::flatbuffers::VerifierOptions {{
+            max_depth: verify::MAX_DEPTH,
+            max_tables: verify::MAX_RECORDS,
+            max_apparent_size: verify::MAX_EXPANDED_BYTES,
+            ..Default::default()
+        }};
+        ::flatbuffers::root_with_opts::<{res}>(&options, &data)
+            .map_err(|_| {runtime}::ClientError::InvalidResponse)
+            .map(|table| table.unpack())
+    }})
+ }}"#).unwrap();
+        }
+        out.push_str("}\n");
+    }
+    out.push_str(&aggregate);
+    out.push_str("}\n");
+    Ok(out)
 }

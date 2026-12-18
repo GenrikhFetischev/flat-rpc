@@ -1,4 +1,5 @@
 //! Transport-independent v1 frame boundaries. Application tables are verified by dispatch.
+pub mod verify;
 pub const DEFAULT_LIMIT: usize = 1 << 20;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
