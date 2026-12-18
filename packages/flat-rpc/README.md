@@ -219,3 +219,37 @@ target/debug/flat-rpc flatc
 npm run build -w flat-rpc
 bun test tests/bun.test.mjs
 ```
+
+## Cloudflare Workers and active Durable Objects
+
+Use the same upgrade handler in a module Worker or as an active Durable
+Object's `fetch` method. Create one responder and handler per isolate or
+object instance so capacity limits span upgrades within that instance.
+
+```js
+import { createUpgradeHandler } from "flat-rpc/workers";
+import { createServer } from "flat-rpc/server";
+
+const rpc = createServer(); // Register generated services here.
+
+export default {
+  fetch: createUpgradeHandler(rpc, {
+    origins: ["https://app.example.org"],
+    allowMissingOrigin: false,
+    // Supply authenticate(request) to return session state or null.
+  }),
+};
+```
+
+The adapter checks Origin before authentication and accepts a WebSocketPair
+only after both checks pass. Origin alone cannot authenticate a caller.
+It retains at most one binary message up to 1 MiB while `onConnect` runs.
+Overflow or text closes the connection. The responder enforces the decoded
+frame limit and bounds queued replies with `maxBufferedBytes`. Workers
+controls compression and exposes no reliable write completion or drain
+signal. Once `send` returns, host buffers are opaque and can exceed this
+budget. Durable Object hibernation and state restoration are unsupported.
+
+From this package directory run `npm ci --prefix test/workers --workspaces=false`
+and `npm run test:workers`. The isolated Miniflare fixture pins workerd in
+its lockfile and uses compatibility date `2026-07-30`.
