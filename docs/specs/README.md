@@ -4,7 +4,7 @@ The [0.2 parity design](08-parity.md) extends the preview contracts below. See [
 
 **Design targets.** These specs describe upcoming work. The [process test](../../examples/notes/test.mjs) checks serialization. The [browser test](../../examples/notes/browser.mjs) exercises two persistent client connections against the same Rust listener.
 
-## Agreed scope
+## Published beta scope
 
 - Start with Rust and TypeScript. Use shared conformance fixtures for future languages. Defer a generator plugin system.
 - Deliver high-level typed calls first. Preserve access to serialized payloads at the runtime boundary so a low-level API can follow if benchmarks justify it.
@@ -31,8 +31,8 @@ Introduce the [workspace layout](06-distribution.md#workspace) incrementally fro
 ## Preview boundaries
 
 - **Framing.** Use the [aligned header](01-wire.md) and remeasure route-free replies with the structured error table.
-- **Trust.** Validate both peers before processing untrusted input. The current process fixture lacks response validation and cannot qualify for preview.
-- **Release.** Follow the [quality gates](07-quality.md) and [implementation backlog](../backlog.md). Workstreams can span several PRs.
-- **Scope.** Unary browser-to-server calls only. Defer streaming, server push, remote cancellation and legacy wire bridging. WebSocket reconnection is opt-in. [Calls are never replayed](../adr/0005-reconnect-without-replay.md). Authentication belongs to the host application. The local demo binds to loopback.
+- **Trust.** Validate both peers before processing untrusted input. Exercise malformed replies against both caller implementations.
+- **Release.** Follow the [quality gates](07-quality.md) and [implementation backlog](../parity-backlog.md). Workstreams can span several PRs.
+- **Scope.** The original preview exercises browser-to-Rust calls. In 0.2 each connection retains one caller side and one responder side across all language pairings. Defer streaming, server push, remote cancellation and legacy wire bridging. WebSocket reconnection is opt-in. [Calls are never replayed](../adr/0005-reconnect-without-replay.md). Authentication belongs to the host application. The local demo binds to loopback.
 
 Return to the [roadmap](../../ROADMAP.md) for pilot, benchmarking, and 1.0 criteria.
