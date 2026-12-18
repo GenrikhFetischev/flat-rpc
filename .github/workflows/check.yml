@@ -163,9 +163,78 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  compilers:
+    needs: delivery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { node: 22, typescript: 6.0.3, rust: 1.89.0 }
+          - { node: 24, typescript: 7.1.2, rust: stable }
+          - { node: 26, typescript: 7.1.2, rust: stable }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: delivery-rehearsal
+          path: target
+      - name: Compile the locked workspace and isolated TypeScript consumer
+        env:
+          RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
+        run: |
+          (cd target/delivery && sha256sum --check SHA256SUMS)
+          rustup toolchain install "${{ matrix.rust }}" --profile minimal
+          rustc --version
+          cargo check --locked --workspace --all-features
+          cargo build --locked -p flat-rpc-cli
+          export FLATC=$(target/debug/flat-rpc flatc)
+          sh scripts/compiler-consumer.sh ${{ matrix.typescript }}
+
+  interop:
+    needs: delivery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: delivery-rehearsal
+          path: target
+      - name: Prepare packed consumers and real browser engines
+        run: |
+          (cd target/delivery && sha256sum --check SHA256SUMS)
+          cargo build --locked -p flat-rpc-cli
+          compiler=$(target/debug/flat-rpc flatc)
+          echo "FLATC=$compiler" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --prefix packages/flat-rpc/test/workers
+          packages/flat-rpc/test/workers/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+          npm install --prefix "$RUNNER_TEMP/hosts" bun@1.4.5 deno@2.9.9
+          echo "$RUNNER_TEMP/hosts/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Run both callers and three browser engines against five responders
+        run: |
+          bun --version
+          deno --version
+          node tests/matrix/run.mjs
+      - name: Exercise upgrades from the published beta
+        run: sh tests/upgrades/run.sh
+
   required:
     if: always()
-    needs: [notes, typescript, packages, native, delivery]
+    needs: [notes, typescript, packages, native, delivery, compilers, interop]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

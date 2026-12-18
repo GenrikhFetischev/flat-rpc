@@ -51,3 +51,5 @@ cmake --build target/flatbuffers-build --target flatc --parallel 3
 ```
 
 For a complete launcher collect the five platform tarballs and their corresponding target JSON files from the same version into one directory and run `node scripts/native-pack.mjs launcher <directory>`. Only the platform archives and digest metadata belong in that directory before assembly. Keep the fixture launcher out of the release. See the [coordinated release rehearsal](publishing.md#rehearse-coordinated-native-delivery) for verification and review.
+
+See the [interoperability checks](interop.md) for cross-host and published beta consumer tests.

@@ -15,7 +15,7 @@ export function notesChecks(event, ref) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === "gate") {
     const jobs = JSON.parse(process.env.JOBS);
-    const required = new Set(["notes", "typescript", "packages", "native", "delivery", ...Object.keys(jobs)]);
+    const required = new Set(["notes", "typescript", "packages", "native", "delivery", "interop", "compilers", ...Object.keys(jobs)]);
     for (const job of required) {
       const result = jobs[job]?.result;
       if (result !== "success") throw new Error(`${job}: ${result ?? "missing"}`);
