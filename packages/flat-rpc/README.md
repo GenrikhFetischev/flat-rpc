@@ -89,3 +89,55 @@ Observer delivery is best effort. `maxPendingEvents` bounds queued and
 unsettled observer callbacks together (default 1,024 per instance).
 Excess notifications increment `stats().droppedEvents`. A successful
 handler whose reply exceeds the available write budget counts as failed.
+
+## Node.js WebSocket hosting
+
+Install the optional peer with `npm install ws@^8.23.3`. Run this ESM example with
+`RPC_TOKEN` set and register your generated services on `rpc` before listening.
+
+```js
+import { createServer } from "flat-rpc/server";
+import { createNodeServer, createUpgradeHandler } from "flat-rpc/node";
+import { createServer as http } from "node:http";
+
+const rpc = createServer();
+const policy = {
+  origins: ["https://example.org"],
+  allowMissingOrigin: true,
+  heartbeatMs: 30000,
+  maxPendingAuthentications: 128,
+  authenticationTimeoutMs: 5000,
+  authenticate(request) {
+    const token = process.env.RPC_TOKEN;
+    return token && request.headers.authorization === "Bearer " + token
+      ? { user: "demo" } : null;
+  },
+};
+const standalone = createNodeServer(rpc, policy);
+standalone.listen(8080, "127.0.0.1");
+
+const existing = http((_, response) => response.end("OK"));
+existing.on("upgrade", createUpgradeHandler(rpc, policy));
+existing.listen(8081, "127.0.0.1");
+
+process.once("SIGINT", async () => {
+  standalone.close();
+  existing.close();
+  await rpc.shutdown(1000);
+});
+```
+
+Choose one listener or use both as above. Use an existing HTTPS server for TLS.
+The host owns authorization. Origins match exactly and missing Origin has a
+separate policy. Browser WebSockets cannot set arbitrary headers such as
+Authorization, so use a browser-compatible session mechanism and validate Origin.
+Authentication is optional. Its result becomes `context.state`. Returning null,
+throwing or exceeding the deadline rejects the upgrade. Pending checks default
+to 1024 per upgrade handler and stay charged until settlement.
+
+Native ping/pong is off by default. When enabled, a missing pong by the next
+interval closes that connection. Incoming messages are capped at 1 MiB and
+the responder accounts for writes until ws reports completion.
+Write completion does not expose OS buffers or confirm peer consumption.
+Compression is disabled by default. Set `perMessageDeflate: true` to negotiate
+it explicitly. The 1 MiB limit still applies after decompression.
