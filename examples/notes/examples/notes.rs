@@ -145,32 +145,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let method = args.next().ok_or("expected method")?;
     let mut e = EntryT::default();
     e.token = std::env::var("NOTES_TOKEN")?;
-    let values: Vec<_> = args.collect();
-    match (method.as_str(), values.as_slice()) {
-        ("search", []) => {}
-        ("search" | "get" | "delete", [key]) => e.key = key.clone(),
-        ("create" | "update", [key, text]) => {
-            e.key = key.clone();
-            e.text = text.clone();
-        }
-        _ => return Err(
-            "use search [term], get TITLE, delete TITLE, create TITLE TEXT or update TITLE TEXT"
-                .into(),
-        ),
-    }
+    let count = args.len();
+    e.key = args.next().unwrap_or_default();
+    e.text = args.next().unwrap_or_default();
     let start = std::time::Instant::now();
-    let result = match method.as_str() {
-        "search" => {
+    let result = match (method.as_str(), count) {
+        ("search", 0..=1) => {
             let mut query = QueryT::default();
             query.token = e.token;
             query.term = e.key;
             client.search(query).await.map(|r| r.notes)
         }
-        "get" => client.get(e).await.map(|n| vec![n]),
-        "create" => client.create(e).await.map(|n| vec![n]),
-        "update" => client.update(e).await.map(|n| vec![n]),
-        "delete" => client.delete(e).await.map(|n| vec![n]),
-        _ => return Err("expected search, get, create, update or delete".into()),
+        ("get", 1) => client.get(e).await.map(|n| vec![n]),
+        ("create", 2) => client.create(e).await.map(|n| vec![n]),
+        ("update", 2) => client.update(e).await.map(|n| vec![n]),
+        ("delete", 1) => client.delete(e).await.map(|n| vec![n]),
+        _ => return Err(
+            "use search [term], get TITLE, delete TITLE, create TITLE TEXT or update TITLE TEXT"
+                .into(),
+        ),
     };
     eprintln!(
         "desk.Workspace.{}  {}  {:?}",

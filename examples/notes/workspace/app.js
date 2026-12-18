@@ -81,7 +81,7 @@ async function search() {
 }
 for (const button of document.querySelectorAll("nav button")) {
   button.onclick = () => {
-    token = button.textContent.toLowerCase() + "-demo";
+    token = button.dataset.token;
     for (const b of document.querySelectorAll("nav button"))
       b.setAttribute("aria-pressed", String(button === b));
     for (const id of ["list", "count", "log"]) el(id).replaceChildren();
