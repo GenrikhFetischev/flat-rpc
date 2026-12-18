@@ -9,15 +9,24 @@ license = "MIT OR Apache-2.0"
 
 [features]
 default = ["server"]
-server = ["dep:flat-rpc-server"]
-client = ["dep:flat-rpc-client"]
+server = ["dep:flat-rpc-server", "flat-rpc-websocket?/server"]
+client = ["dep:flat-rpc-client", "flat-rpc-websocket?/client"]
 in-memory = ["client", "server"]
 tokio-util = ["client", "flat-rpc-client/tokio-util"]
 websocket = ["dep:flat-rpc-websocket"]
+rustls = ["client", "websocket", "flat-rpc-websocket/rustls"]
 tracing = ["flat-rpc-server?/tracing"]
 
 [dependencies]
 flat-rpc-core = { version = "=0.1.0-beta.1", path = "../flat-rpc-core" }
 flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server", optional = true }
 flat-rpc-client = { version = "=0.1.0-beta.1", path = "../flat-rpc-client", optional = true }
-flat-rpc-websocket = { version = "=0.1.0-beta.1", path = "../flat-rpc-websocket", optional = true }
+flat-rpc-websocket = { version = "=0.1.0-beta.1", path = "../flat-rpc-websocket", default-features = false, optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "net", "macros", "time"] }
+tokio-tungstenite = "0.30"
+futures-util = "0.3"
+rcgen = "0.13"
+tokio-rustls = {version = "0.26", default-features = false, features = ["aws_lc_rs"]}
+log = "0.4"

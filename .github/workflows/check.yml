@@ -41,6 +41,8 @@ jobs:
         run: cargo test --locked -p flat-rpc-server --features tracing --test observability
       - name: Check Rust caller and cancellation tokens
         run: cargo test --locked -p flat-rpc-client --all-features
+      - name: Check client-only WebSockets and verified TLS
+        run: cargo test --locked -p flat-rpc --no-default-features --features client,websocket --test ws
   typescript:
     runs-on: ubuntu-24.04
     steps:
