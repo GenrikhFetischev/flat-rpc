@@ -1,29 +1,65 @@
-import "./build.mjs";
-import { chromium } from "../examples/notes/node_modules/playwright/index.mjs";
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
-import { existsSync } from "node:fs";
+import { examples } from "./examples.mjs";
+import { chromium } from "playwright";
+import { preview } from "vite";
 import assert from "node:assert/strict";
 
+const server = await preview({
+  root: "docs/.vitepress",
+  base: "/flat-rpc/",
+  preview: { port: 4173, strictPort: true },
+});
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  for (const width of [360,1280]) {
-    await page.setViewportSize({width,height:800});
-    for (const name of ["index","tutorial","extend","browser","reference"]) {
-      await page.goto(pathToFileURL(resolve("../target/pages",name+".html")).href);
-      assert.equal(await page.locator("nav [aria-current]").getAttribute("href"),name+".html");
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),name);
-      for (const link of await page.locator("a").all()) {
-        const href = await link.getAttribute("href");
-        if (!href.startsWith("https://")) assert(existsSync("../target/pages/"+href),href);
+  const base = "http://localhost:4173/flat-rpc/";
+  const pages = ["index", "tutorial", "extend", "browser", "reference", "next"];
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of pages) {
+      const response = await page.goto(base + name + ".html");
+      assert.equal(response.status(), 200);
+      assert.equal(
+        await page.locator("nav [aria-current]").getAttribute("href"),
+        name + ".html",
+      );
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        name,
+      );
+      for (const href of await page
+        .locator("a")
+        .evaluateAll((links) => links.map((a) => a.href))) {
+        if (href.startsWith("https://")) continue;
+        const url = new URL(href);
+        assert(
+          pages.some((id) => href.split("#")[0] === base + id + ".html"),
+          href,
+        );
+        if (url.hash)
+          assert.equal(await page.locator(url.hash).count(), 1, href);
       }
-      const copy = page.locator("figure button").first();
-      await copy.click();
-      await page.getByRole("button",{name:/Copied|Selected/}).waitFor({timeout:2000});
-      console.log(width,name);
+      const version = page.getByLabel("Version", { exact: true });
+      assert.equal(
+        await version.inputValue(),
+        name === "next" ? "Next" : "0.1.0-beta.1",
+      );
+      if (name !== "next") {
+        await page.locator("figure button").first().click();
+        await page
+          .getByRole("button", { name: /Copied|Selected/ })
+          .waitFor({ timeout: 2000 });
+      }
+      console.log(width, name);
     }
   }
+  await page.getByLabel("Version").selectOption("0.1.0-beta.1");
+  await page.waitForURL(base + "index.html");
+  await page.getByLabel("Version").selectOption("Next");
+  await page.waitForURL(base + "next.html");
+  await examples(page, base);
 } finally {
   await browser.close();
+  server.httpServer.close();
 }
