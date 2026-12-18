@@ -98,21 +98,60 @@ pub struct Stats {
     pub buffered_bytes: usize,
 }
 struct Shared {
-    config: Builder,
+    config: Arc<Builder>,
     state: Mutex<State>,
     ready: Notify,
     stopped: Notify,
 }
 #[derive(Clone)]
 pub struct Connection {
-    shared: Arc<Shared>,
-    _owner: Arc<Owner>,
+    owner: Arc<Owner>,
     shutdown: Option<SharedFuture<BoxFuture<'static, ()>>>,
 }
-struct Owner(Arc<Shared>);
+struct Owner {
+    current: Mutex<Arc<Shared>>,
+    stopped: Arc<Notify>,
+    closed: AtomicBool,
+}
+impl Owner {
+    fn close(&self) {
+        let current = self.current.lock().unwrap();
+        self.closed.store(true, Ordering::Release);
+        let shared = current.clone();
+        drop(current);
+        shared.stop(false);
+        self.stopped.notify_waiters();
+    }
+}
+
+/// A transport can replace a retired driver without retaining the caller.
+pub struct Recovery(std::sync::Weak<Owner>, Arc<Notify>);
+impl Recovery {
+    pub async fn closed(&self) {
+        let stopped = self.1.notified();
+        if self
+            .0
+            .upgrade()
+            .is_some_and(|o| !o.closed.load(Ordering::Acquire))
+        {
+            stopped.await;
+        }
+    }
+    /// Install fresh connection state after the previous driver was dropped.
+    pub fn restart(&self) -> Option<Driver> {
+        let owner = self.0.upgrade()?;
+        let mut current = owner.current.lock().unwrap();
+        if owner.closed.load(Ordering::Acquire) || !current.state.lock().unwrap().closed {
+            return None;
+        }
+        *current = Shared::new(current.config.clone());
+        Some(Driver(current.clone()))
+    }
+}
+
 impl Drop for Owner {
     fn drop(&mut self) {
-        self.0.stop(false)
+        self.close()
     }
 }
 impl Drop for Driver {
@@ -209,6 +248,15 @@ impl Builder {
         self.frame = n;
         self
     }
+    /// Give the adapter exclusive access to replacing a retired driver.
+    pub fn build_with_recovery(self) -> Result<(Connection, Driver, Recovery), ClientError> {
+        let (connection, driver) = self.build()?;
+        let recovery = Recovery(
+            Arc::downgrade(&connection.owner),
+            connection.owner.stopped.clone(),
+        );
+        Ok((connection, driver, recovery))
+    }
     pub fn build(self) -> Result<(Connection, Driver), ClientError> {
         if !valid(self.timeout)
             || self.limit == 0
@@ -218,20 +266,28 @@ impl Builder {
         {
             return Err(ClientError::InvalidConfig);
         }
-        let shared = Arc::new(Shared {
-            config: self,
-            state: Mutex::default(),
-            ready: Notify::new(),
-            stopped: Notify::new(),
-        });
+        let shared = Shared::new(Arc::new(self));
         Ok((
             Connection {
-                shared: shared.clone(),
-                _owner: Arc::new(Owner(shared.clone())),
+                owner: Arc::new(Owner {
+                    current: Mutex::new(shared.clone()),
+                    stopped: Arc::new(Notify::new()),
+                    closed: AtomicBool::new(false),
+                }),
                 shutdown: None,
             },
             Driver(shared),
         ))
+    }
+}
+impl Shared {
+    fn new(config: Arc<Builder>) -> Arc<Self> {
+        Arc::new(Self {
+            config,
+            state: Mutex::default(),
+            ready: Notify::new(),
+            stopped: Notify::new(),
+        })
     }
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -254,6 +310,10 @@ impl State {
     }
 }
 impl Connection {
+    fn current(&self) -> Arc<Shared> {
+        self.owner.current.lock().unwrap().clone()
+    }
+
     /// Attach the completion of a background transport before sharing the handle.
     /// The task must not own a connection handle.
     pub fn with_shutdown(mut self, done: impl Future<Output = ()> + Send + 'static) -> Self {
@@ -261,17 +321,15 @@ impl Connection {
         self
     }
     pub async fn close(&self) {
-        self.shared.stop(false);
+        self.owner.close();
         if let Some(done) = &self.shutdown {
             done.clone().await;
         }
     }
     pub fn state(&self) -> ConnectionState {
-        self.shared
-            .state
-            .lock()
-            .unwrap()
-            .phase(self.shared.config.limit)
+        let current = self.current();
+        let state = current.state.lock().unwrap();
+        state.phase(current.config.limit)
     }
     pub fn is_connected(&self) -> bool {
         self.state() == ConnectionState::Connected
@@ -288,10 +346,11 @@ impl Connection {
         }
     }
     pub fn stats(&self) -> Stats {
-        let s = self.shared.state.lock().unwrap();
+        let current = self.current();
+        let s = current.state.lock().unwrap();
         Stats {
             active_calls: s.pending.len() + s.preparing,
-            connections: usize::from(s.phase(self.shared.config.limit) != ConnectionState::Closed),
+            connections: usize::from(s.phase(current.config.limit) != ConnectionState::Closed),
             ..s.stats
         }
     }
@@ -306,7 +365,7 @@ impl Connection {
             route,
             body: body.into(),
             decode: Ok,
-            timeout: self.shared.config.timeout,
+            timeout: self.current().config.timeout,
         }
     }
     /// Build a typed call from a packed request and a verified reply decoder.
@@ -323,9 +382,11 @@ impl Connection {
             route,
             body: body.into(),
             decode,
-            timeout: self.shared.config.timeout,
+            timeout: self.current().config.timeout,
         }
     }
+}
+impl Shared {
     async fn send(
         &self,
         route: &str,
@@ -334,24 +395,24 @@ impl Connection {
         #[cfg(feature = "tokio-util")] token: Option<tokio_util::sync::CancellationToken>,
     ) -> Reply {
         if !valid(timeout) {
-            self.shared.state.lock().unwrap().stats.rejected += 1;
+            self.state.lock().unwrap().stats.rejected += 1;
             return Err(ClientError::InvalidConfig);
         }
         #[cfg(feature = "tokio-util")]
         if token.as_ref().is_some_and(|t| t.is_cancelled()) {
-            self.shared.state.lock().unwrap().stats.rejected += 1;
+            self.state.lock().unwrap().stats.rejected += 1;
             return Err(ClientError::Aborted);
         }
-        let stopped = self.shared.stopped.notified();
+        let stopped = self.stopped.notified();
         {
-            let mut s = self.shared.state.lock().unwrap();
+            let mut s = self.state.lock().unwrap();
             let rejection = if s.closed {
                 Some(ClientError::Disconnected {
                     outcome_unknown: false,
                 })
-            } else if s.highest == self.shared.config.limit {
+            } else if s.highest == self.config.limit {
                 Some(ClientError::IdExhausted)
-            } else if s.preparing + s.pending.len() >= self.shared.config.pending {
+            } else if s.preparing + s.pending.len() >= self.config.pending {
                 Some(ClientError::Capacity)
             } else {
                 None
@@ -363,7 +424,7 @@ impl Connection {
             s.preparing += 1;
         }
         let started = Arc::new(AtomicBool::new(false));
-        let timer = (self.shared.config.timer)(timeout);
+        let timer = (self.config.timer)(timeout);
         let deadline = async move {
             #[cfg(feature = "tokio-util")]
             if let Some(token) = token {
@@ -380,13 +441,13 @@ impl Connection {
         let mut slot = Admission {
             deadline: deadline.clone(),
             started: started.clone(),
-            shared: &self.shared,
+            shared: self,
             active: true,
         };
         let issued = AtomicU32::new(0);
         let mut next: BoxFuture<'_, Reply> =
             Box::pin(self.enqueue(route, body, &mut slot, &issued));
-        for hook in self.shared.config.hooks.iter().rev() {
+        for hook in self.config.hooks.iter().rev() {
             next = Box::pin(async move { hook(route, body, next).await });
         }
         let mut stopped = std::pin::pin!(stopped);
@@ -398,7 +459,7 @@ impl Connection {
                 // Give an already settled wire result to middleware once. Before
                 // admission or while pending, never resume a cancelled hook.
                 let id = issued.load(Ordering::Relaxed);
-                let mut s = self.shared.state.lock().unwrap();
+                let mut s = self.state.lock().unwrap();
                 let settled = id != 0 && !s.pending.contains_key(&id);
                 let error = if closed || s.closed {
                     ClientError::Disconnected {
@@ -424,7 +485,7 @@ impl Connection {
                 };
                 drop(s);
                 if removed.is_some() {
-                    self.shared.ready.notify_one();
+                    self.ready.notify_one();
                 }
                 if settled {
                     if let Poll::Ready(reply) = next.as_mut().poll(cx) {
@@ -438,7 +499,7 @@ impl Connection {
         .await;
         drop(next);
         if slot.active && result.is_ok() {
-            let mut s = self.shared.state.lock().unwrap();
+            let mut s = self.state.lock().unwrap();
             if s.closed {
                 return Err(ClientError::Disconnected {
                     outcome_unknown: false,
@@ -462,7 +523,7 @@ impl Connection {
         let (reply, rx) = oneshot::channel();
         let _guard;
         {
-            let mut s = self.shared.state.lock().unwrap();
+            let mut s = self.state.lock().unwrap();
             slot.active = false;
             if s.closed {
                 s.stats.rejected += 1;
@@ -471,7 +532,7 @@ impl Connection {
                 });
             }
             s.preparing -= 1;
-            if s.highest == self.shared.config.limit {
+            if s.highest == self.config.limit {
                 s.stats.rejected += 1;
                 return Err(ClientError::IdExhausted);
             }
@@ -481,17 +542,17 @@ impl Connection {
                 kind: Kind::Request(route),
                 body,
             }
-            .encode(self.shared.config.frame)
+            .encode(self.config.frame)
             .map_err(|_| {
                 s.stats.rejected += 1;
                 ClientError::InvalidRequest
             })?;
-            if bytes.len() > self.shared.config.buffered - s.stats.buffered_bytes {
+            if bytes.len() > self.config.buffered - s.stats.buffered_bytes {
                 s.stats.rejected += 1;
                 return Err(ClientError::Capacity);
             }
             s.stats.buffered_bytes += bytes.len();
-            _guard = Guard(&self.shared, id);
+            _guard = Guard(self, id);
             issued.store(id, Ordering::Relaxed);
             s.highest = id;
             s.pending.insert(
@@ -504,7 +565,7 @@ impl Connection {
                 },
             );
         }
-        self.shared.ready.notify_one();
+        self.ready.notify_one();
         rx.await.unwrap_or(Err(ClientError::Protocol))
     }
 }
@@ -553,6 +614,7 @@ impl<'a, T: 'a> IntoFuture for Call<'a, T> {
         Box::pin(async move {
             let reply = self
                 .connection
+                .current()
                 .send(
                     self.route,
                     &self.body,
