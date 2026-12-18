@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 const host = process.platform + "-" + process.arch;
@@ -27,6 +27,17 @@ execFileSync(cli, ["flatc", "--flatc", flatc, "--offline"], { stdio: "inherit" }
 function run(...args) {
   execFileSync(process.execPath, args, { stdio: "inherit" });
 }
+run("scripts/notices.mjs");
 run("scripts/native-pack.mjs", "platform", cli, flatc, out);
 run("scripts/native-pack.mjs", "launcher", out, "--fixture");
 run("scripts/native-test.mjs", out);
+
+// Export only the tested platform tarball and metadata. The private fixture
+// launcher must never enter the combined rehearsal.
+const artifacts = resolve("target/platform", host);
+mkdirSync(artifacts, { recursive: true });
+for (const file of readdirSync(out)) {
+  if (file === host + ".json" || file.startsWith("genrikh-flat-rpc-cli-" + host + "-") && file.endsWith(".tgz")) {
+    copyFileSync(join(out, file), join(artifacts, file));
+  }
+}

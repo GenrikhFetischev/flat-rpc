@@ -115,10 +115,57 @@ jobs:
           cmake -S target/flatbuffers -B target/flatbuffers-build -DCMAKE_BUILD_TYPE=Release -DFLATBUFFERS_BUILD_TESTS=OFF
           cmake --build target/flatbuffers-build --target flatc --parallel 3
       - run: node scripts/check-native.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: platform-${{ matrix.target }}
+          path: target/platform/${{ matrix.target }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  delivery:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: platform-*
+          merge-multiple: true
+          path: target/delivery
+      - name: Assemble archives from this commit
+        run: |
+          npm ci --ignore-scripts --no-audit
+          cargo package --locked --workspace --no-verify
+          npm pack --workspace flat-rpc --pack-destination "$PWD/target/delivery"
+          node scripts/native-pack.mjs launcher target/delivery
+      - name: Rehearse delivery and verify recovery
+        run: |
+          node scripts/notices.mjs
+          node scripts/delivery.mjs
+          (cd target/delivery && sha256sum --check SHA256SUMS)
+      - name: Inventory dependencies and scan for vulnerabilities
+        run: |
+          node scripts/evidence.mjs
+          cp target/rust-notices.txt scripts/flatc-{LICENSE,NOTICE}.txt target/evidence/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: delivery-rehearsal
+          path: |
+            target/delivery/
+            target/evidence/
+          if-no-files-found: error
+          retention-days: 7
 
   required:
     if: always()
-    needs: [notes, typescript, packages, native]
+    needs: [notes, typescript, packages, native, delivery]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

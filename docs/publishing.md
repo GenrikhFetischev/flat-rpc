@@ -52,3 +52,22 @@ The [rehearsal](../scripts/rehearse.sh) extracts the Cargo archives outside the 
 | Chromium | Separate CI integration against workspace sources covers the browser transport. |
 
 This rehearsal covers the current package set. Independent upgrades between published versions require a prior release.
+
+## Rehearse coordinated native delivery
+
+The required `delivery` check assembles the five [native packages](native-cli.md) from the current workflow run, the combined launcher, the JavaScript runtime and the eight Rust crates. It has read-only repository access and no registry credentials. This rehearsal does not change the live release workflow, which currently publishes only the Rust workspace and npm runtime. The first public upload of each native package and enabling trusted publishers remain separate release-owner tasks.
+
+Open the Check run in GitHub Actions and download `delivery-rehearsal` within seven days. Extract it into an empty directory. From that directory verify the archives on Linux with
+
+```sh
+(cd delivery && sha256sum --check SHA256SUMS)
+```
+
+On macOS use `shasum -a 256 -c SHA256SUMS` inside `delivery`. Review the following files before approving a release.
+
+- `delivery/plan.json` identifies the commit, version, npm channel and package order. Cargo dependencies precede dependents. The five platform archives precede the launcher. Each npm upload is rehearsed offline with scripts disabled. The plan records the provenance flag for live CI. No signed attestation is issued during a dry run.
+- Each target JSON file records the source commit, runner target, workflow run, toolchain versions, FlatBuffers source and executable hashes. Check the commit against the intended release and review the upstream compiler revision. Checksums alone cannot authenticate an untrusted workflow.
+- `evidence/sbom.cdx.json` lists external Cargo and npm dependencies of the root workspace, including development and target-specific packages, plus flatc. `evidence/osv.json` records the OSV scan. Incomplete scans fail the check. Review reported vulnerabilities and any `REVIEW REQUIRED` entries in `rust-notices.txt` before distribution. The inventory includes dependencies outside the shipped binaries. Each native package also carries the compiler notice and license.
+- Rehearsal simulates interruption after each package, skips matching digests and rejects conflicts. It does not consult the live registries for publication state. Keep the approved archives for retries because rebuilding native tools may change their bytes.
+
+Run the ordering, restart and scan tests locally with `node --test scripts/delivery.test.mjs scripts/evidence.test.mjs`. For the complete rehearsal use the five native CI runners. A single-platform fixture cannot stand in for the combined launcher.

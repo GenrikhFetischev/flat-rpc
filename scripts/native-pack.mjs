@@ -26,6 +26,7 @@ try {
     for (const file of ["flatc-NOTICE.txt", "flatc-LICENSE.txt"]) {
       copyFileSync(join("scripts", file), join(staging, file));
     }
+    copyFileSync("target/rust-notices.txt", join(staging, "rust-notices.txt"));
     if (!targets.includes(host)) throw Error("Unsupported platform " + host);
     pkg.name += "-" + host;
     pkg.os = [process.platform];
@@ -38,7 +39,20 @@ try {
       chmodSync(path, 0o755);
       hashes[file] = createHash("sha256").update(readFileSync(path)).digest("hex");
     }
-    json(join(out, host + ".json"), { name: pkg.name, version, hashes });
+    const output = (cmd, ...args) => execFileSync(cmd, args, { encoding: "utf8" }).trim();
+    const provenance = {
+      commit: output("git", "rev-parse", "HEAD"),
+      target: host,
+      node: process.version,
+      rustc: output("rustc", "-vV"),
+      flatc: output(resolve(args[1]), "--version"),
+      compilerSource: host === "linux-arm64"
+        ? "https://github.com/google/flatbuffers/commit/2dd7856f43061de02fae4f41470149fe108dd1b8"
+        : "https://github.com/google/flatbuffers/releases/tag/v26.12.11",
+      run: process.env.GITHUB_RUN_ID,
+      attempt: process.env.GITHUB_RUN_ATTEMPT,
+    };
+    json(join(out, host + ".json"), { name: pkg.name, version, hashes, provenance });
   } else {
     if (args[1] === "--fixture") pkg.private = true;
     pkg.bin = { "flat-rpc-cli": "cli.mjs" };
