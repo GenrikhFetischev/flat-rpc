@@ -4,7 +4,7 @@
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "scripts": {
-    "build": "tsc --strict --module nodenext --target es2022 --outDir dist --declaration src/websocket.ts src/verify.ts src/server.ts",
+    "build": "tsc --strict --module nodenext --target es2022 --outDir dist --declaration src/websocket.ts src/verify.ts src/testing.ts",
     "prepack": "npm run build",
     "test": "npm run build && node --test --test-timeout=5000 test/*.test.mjs"
   },
@@ -17,6 +17,7 @@
     "./websocket": "./dist/websocket.js",
     "./wire": "./dist/wire.js",
     "./server": "./dist/server.js",
+    "./testing": "./dist/testing.js",
     "./verify": "./dist/verify.js"
   },
   "description": "Typed unary FlatBuffers RPC client",
@@ -36,5 +37,8 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "flatbuffers": "25.9.23"
   }
 }
