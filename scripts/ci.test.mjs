@@ -27,4 +27,6 @@ test("the required check rejects missing, unsuccessful or skipped jobs", () => {
     }
   }
   run(jobs);
+  assert.throws(() => run({ ...jobs, browser: { result: "failure" } }), { status: 1 });
+  run({ ...jobs, browser: success });
 });
