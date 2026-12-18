@@ -6,12 +6,18 @@ fn binding_id(table: &str) -> String {
     table.replace('.', "_")
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CodecRole {
+    Caller,
+    Responder,
+}
+
 fn codecs<'a>(
     model: &'a Model,
-    server: bool,
+    role: CodecRole,
     shared: Option<&str>,
 ) -> (String, super::layout::Layout<'a>) {
-    let (encode, decode) = if server {
+    let (encode, decode) = if role == CodecRole::Responder {
         (&model.outputs, &model.inputs)
     } else {
         (&model.inputs, &model.outputs)
@@ -21,8 +27,8 @@ fn codecs<'a>(
         writeln!(out, r#"import * as fb{alias} from "./{path}.js";"#).unwrap();
     }
     let layout = super::layout::Layout::new(decode);
-    layout.typescript(&mut out, server);
-    if server {
+    layout.typescript(&mut out, role);
+    if role == CodecRole::Responder {
         out.push_str("import { Builder, ByteBuffer } from \"flatbuffers\";\nimport type { CallContext } from \"flat-rpc/server\";\n");
     } else {
         out.push_str(include_str!("client.ts.txt"));
@@ -60,7 +66,7 @@ function readVector<T>(buffer: ByteBuffer, length: number, read: (index: number)
         if shared.is_none() {
             interface(&mut out, table, &fields.fields, "Input");
         }
-        input(&mut out, table, &fields.fields, fields.inline, server);
+        input(&mut out, table, &fields.fields, fields.inline, role);
     }
     for (table, fields) in decode {
         if shared.is_none() {
@@ -72,7 +78,7 @@ function readVector<T>(buffer: ByteBuffer, length: number, read: (index: number)
 }
 
 pub fn generate(model: &Model, shared: Option<&str>) -> String {
-    let (mut out, layout) = codecs(model, false, shared);
+    let (mut out, layout) = codecs(model, CodecRole::Caller, shared);
     let mut setup = String::new();
     let mut clients = String::new();
     let mut safe = String::new();
@@ -147,7 +153,7 @@ impl Field {
     }
 
     fn offset(&self, table: &str, suffix: &str) -> Option<String> {
-        let value = format!("value.{}", self.name);
+        let value = format!("field_{}", self.name);
         if self.is_bytes() {
             return Some(format!("builder.createByteVector({value})"));
         }
@@ -228,21 +234,27 @@ impl Field {
 
 // Use flatc's table methods to keep absent byte vectors distinct from empty ones.
 // All child offsets must be complete before starting the containing table.
-fn input(out: &mut String, table: &str, fields: &[Field], inline: bool, server: bool) {
+fn input(out: &mut String, table: &str, fields: &[Field], inline: bool, role: CodecRole) {
     let id = binding_id(table);
     let class = table.rsplit('.').next().unwrap();
 
     let mut prepare = String::new();
-    if server {
+    if role == CodecRole::Responder {
         prepare.push_str("  if (typeof value !== \"object\" || value === null || Array.isArray(value)) throw new TypeError(\"expected response object\");\n");
     }
     let mut add = String::new();
     for field in fields {
         let name = &field.name;
+        // A getter can return a different value on each access.
+        if field.vector && !field.is_bytes() {
+            writeln!(prepare, "  const raw_{name} = value.{name};\n  const field_{name} = Array.isArray(raw_{name}) ? [...raw_{name}] : raw_{name};").unwrap();
+        } else {
+            writeln!(prepare, "  const field_{name} = value.{name};").unwrap();
+        }
         if field.required {
             writeln!(
                 prepare,
-                "  if (value.{name} == null) throw new TypeError(\"{name} is required\");"
+                "  if (field_{name} == null) throw new TypeError(\"{name} is required\");"
             )
             .unwrap();
         }
@@ -251,7 +263,7 @@ fn input(out: &mut String, table: &str, fields: &[Field], inline: bool, server: 
         if !checks.is_empty() {
             writeln!(
                 prepare,
-                "  if (value.{name} !== undefined) {{\n{checks}  }}"
+                "  if (field_{name} !== undefined) {{\n{checks}  }}"
             )
             .unwrap();
         }
@@ -261,10 +273,10 @@ fn input(out: &mut String, table: &str, fields: &[Field], inline: bool, server: 
         let mut suffix = name.clone();
         suffix[..1].make_ascii_uppercase();
         if field.kind == BaseType::Union {
-            writeln!(prepare, "  let tag_{name} = 0, offset_{name} = 0;\n  if (value.{name} != null) {{\n    switch (value.{name}.type) {{").unwrap();
+            writeln!(prepare, "  let tag_{name} = 0, offset_{name} = 0;\n  if (field_{name} != null) {{\n    switch (field_{name}.type) {{").unwrap();
             for variant in &field.variants {
                 let id = binding_id(&variant.table);
-                writeln!(prepare, "      case {:?}: tag_{name} = {}; offset_{name} = build_{id}(builder, value.{name}.value); break;",variant.name, variant.tag).unwrap();
+                writeln!(prepare, "      case {:?}: tag_{name} = {}; offset_{name} = build_{id}(builder, field_{name}.value); break;",variant.name, variant.tag).unwrap();
             }
             writeln!(
                 prepare,
@@ -278,23 +290,23 @@ fn input(out: &mut String, table: &str, fields: &[Field], inline: bool, server: 
             if field.inline && !field.vector {
                 writeln!(
                     add,
-                    "  if (value.{name} != null) {table}.add{suffix}(builder, {expression});"
+                    "  if (field_{name} != null) {table}.add{suffix}(builder, {expression});"
                 )
                 .unwrap();
                 continue;
             }
             writeln!(
                 prepare,
-                "  const offset_{name} = value.{name} == null ? 0 : {expression};"
+                "  const offset_{name} = field_{name} == null ? 0 : {expression};"
             )
             .unwrap();
             format!("offset_{name}")
         } else {
-            format!("value.{name}")
+            format!("field_{name}")
         };
         writeln!(
             add,
-            "  if (value.{name} != null) {table}.add{suffix}(builder, {arg});"
+            "  if (field_{name} != null) {table}.add{suffix}(builder, {arg});"
         )
         .unwrap();
     }
@@ -302,8 +314,8 @@ fn input(out: &mut String, table: &str, fields: &[Field], inline: bool, server: 
         let args = fields
             .iter()
             .map(|f| match &f.nested {
-                Some(child) => format!("...parts_{}(value.{})", binding_id(child), f.name),
-                None => format!("value.{}", f.name),
+                Some(child) => format!("...parts_{}(field_{})", binding_id(child), f.name),
+                None => format!("field_{}", f.name),
             })
             .collect::<Vec<_>>()
             .join(", ");
@@ -331,7 +343,7 @@ fn output(out: &mut String, table: &str, fields: &[Field]) {
 // Validate before flatc's builder can coerce or truncate a JavaScript value.
 fn validate(out: &mut String, field: &Field) {
     let name = &field.name;
-    let v = format!("value.{name}");
+    let v = format!("field_{name}");
     if field.vector {
         if field.is_bytes() {
             writeln!(out, "    if ({v} !== null && !({v} instanceof Uint8Array)) throw new TypeError(\"{name} must be Uint8Array\");").unwrap();
@@ -410,13 +422,9 @@ fn validate_scalar(out: &mut String, field: &Field, v: &str) {
 }
 
 pub fn server(model: &Model, shared: Option<&str>) -> Result<String, String> {
-    let (mut out, layout) = codecs(model, true, shared);
+    let (mut out, layout) = codecs(model, CodecRole::Responder, shared);
     for service in &model.services {
-        let name = service
-            .name
-            .strip_suffix("Service")
-            .filter(|s| !s.is_empty())
-            .unwrap_or(&service.name);
+        let name = super::model::service_stem(&service.name);
         let mut methods = String::new();
         writeln!(out, "export interface {name}Handler<State = unknown> {{").unwrap();
         for method in &service.methods {

@@ -15,6 +15,11 @@ try {
   writeFileSync(dir + "/handler.ts", `
 import { EchoService, createClient as echoClient } from "./compound/rpc.js";
 const draw = EchoService.methods.draw;
+let flagReads = 0;
+const flags = [false];
+Object.defineProperty(flags, 0, { get: () => ++flagReads === 1 ? false : "false" });
+if (draw.decode(draw.encode({ flags })).flags?.[0] !== false || flagReads !== 1)
+  throw Error("encoded a different vector than validated");
 echoClient(async (_, bytes) => draw.encode(draw.decode(bytes))).echo.draw({
   points: [{ x: 1, y: 2 }],
   children: [{ shape: { type: "Text", value: { message: "child" } } }],
@@ -37,6 +42,15 @@ const handlers: NotesHandler = {
 const invalid: NotesHandler["get"] = () => ({ text: 42 });
 if (NotesService.methods.get.route !== "notes.Notes.Get") throw Error("wrong route");
 const { get, exists } = NotesService.methods;
+let reads = 0;
+const changingReply = {
+  get exists(): boolean | undefined {
+    return ++reads === 1 ? undefined : "false" as unknown as boolean;
+  },
+};
+createClient(async () => exists.encode(changingReply)).notes.exists({}).then(result => {
+  if (reads !== 1 || result.exists !== false) throw Error("encoded a different value than validated");
+});
 for (const value of [42, [], { exists: "true" }]) {
   try {
     // @ts-expect-error plain JavaScript can supply malformed replies
