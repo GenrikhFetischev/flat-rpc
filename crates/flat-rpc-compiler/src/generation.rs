@@ -51,7 +51,38 @@ pub struct Roles {
 
 type Files = BTreeMap<PathBuf, Vec<u8>>;
 
-fn run(compiler: &Path, schema: &Path, dir: &Path, flags: &[&str]) -> Result<(), String> {
+/// Diagnostic category and original compiler output for command-line reporting.
+#[derive(Debug)]
+pub struct CompilerError {
+    pub id: &'static str,
+    pub message: String,
+}
+
+impl From<String> for CompilerError {
+    fn from(message: String) -> Self {
+        Self {
+            id: "compiler.error",
+            message,
+        }
+    }
+}
+impl From<&str> for CompilerError {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
+    }
+}
+
+fn compile_schema(compiler: &Path, schema: &Path, dir: &Path) -> Result<PathBuf, CompilerError> {
+    run(
+        compiler,
+        schema,
+        dir,
+        &["-b", "--schema", "--bfbs-builtins"],
+    )?;
+    Ok(dir.join(schema.file_name().unwrap()).with_extension("bfbs"))
+}
+
+fn run(compiler: &Path, schema: &Path, dir: &Path, flags: &[&str]) -> Result<(), CompilerError> {
     let output = Command::new(compiler)
         .args(flags)
         .arg("--bfbs-filenames")
@@ -62,11 +93,14 @@ fn run(compiler: &Path, schema: &Path, dir: &Path, flags: &[&str]) -> Result<(),
         .output()
         .map_err(|e| format!("{}: {e}", compiler.display()))?;
     if !output.status.success() {
-        return Err(format!(
-            "flatc failed for {}: {}",
-            schema.display(),
-            String::from_utf8_lossy(&output.stderr)
-        ));
+        return Err(CompilerError {
+            id: "flatc.schema",
+            message: format!(
+                "flatc failed for {}: {}",
+                schema.display(),
+                String::from_utf8_lossy(&output.stderr)
+            ),
+        });
     }
     Ok(())
 }
@@ -106,6 +140,15 @@ impl Generation {
         roles: Roles,
         runtime: Option<&str>,
     ) -> Result<Vec<PathBuf>, String> {
+        self.generate_detailed(roles, runtime)
+            .map_err(|error| error.message)
+    }
+
+    pub fn generate_detailed(
+        &self,
+        roles: Roles,
+        runtime: Option<&str>,
+    ) -> Result<Vec<PathBuf>, CompilerError> {
         if runtime.is_some() && self.rust.is_none() {
             return Err("Rust runtime path requires Rust output".into());
         }
@@ -135,13 +178,13 @@ impl Generation {
         ] {
             if output.is_none() {
                 if role.is_some() {
-                    return Err(format!("{language} role requires an output"));
+                    return Err(format!("{language} role requires an output").into());
                 }
                 continue;
             }
             let selected = role.unwrap_or(default);
             if !supported.contains(&selected) {
-                return Err(format!("{language} {selected:?} generation is unavailable"));
+                return Err(format!("{language} {selected:?} generation is unavailable").into());
             }
         }
         if self.rust.is_none() && self.typescript.is_none() {
@@ -163,16 +206,9 @@ impl Generation {
                     self.cache_dir.as_deref(),
                     self.offline || self.check,
                 )?;
-                run(
-                    &flatc,
-                    &schema,
-                    work.path(),
-                    &["-b", "--schema", "--bfbs-builtins"],
-                )?;
+                let binary = compile_schema(&flatc, &schema, work.path())?;
                 compiler = Some(flatc);
-                work.path()
-                    .join(schema.file_name().unwrap())
-                    .with_extension("bfbs")
+                binary
             }
             _ => return Err("expected a .fbs or .bfbs schema".into()),
         };
@@ -194,7 +230,7 @@ impl Generation {
             } else if target.extension().is_some_and(|s| s == ext) {
                 target.clone()
             } else {
-                return Err(format!("{flag} expects a directory or .{ext} file"));
+                return Err(format!("{flag} expects a directory or .{ext} file").into());
             };
             if let Some(flatc) = &compiler {
                 let stage = work.path().join(ext);
@@ -235,7 +271,7 @@ impl Generation {
                     ] {
                         let path = adapter.with_file_name(format!("{stem}-{suffix}.ts"));
                         if files.insert(path.clone(), source.into_bytes()).is_some() {
-                            return Err(format!("conflicting output {}", path.display()));
+                            return Err(format!("conflicting output {}", path.display()).into());
                         }
                     }
                     format!("export * from \"./{stem}-client.js\";\nexport * from \"./{stem}-server.js\";\n")
@@ -258,7 +294,9 @@ impl Generation {
                                 let name = format!("{stem}-{suffix}.rs");
                                 let path = adapter.with_file_name(&name);
                                 if files.insert(path.clone(), source.into_bytes()).is_some() {
-                                    return Err(format!("conflicting output {}", path.display()));
+                                    return Err(
+                                        format!("conflicting output {}", path.display()).into()
+                                    );
                                 }
                                 entry.push_str(&format!("include!({name:?});\n"));
                             }
@@ -269,10 +307,9 @@ impl Generation {
                 _ => binary_schema::render(&model, language),
             };
             if files.insert(adapter.clone(), code.into_bytes()).is_some() {
-                return Err(format!(
-                    "adapter conflicts with flatc output {}",
-                    adapter.display()
-                ));
+                return Err(
+                    format!("adapter conflicts with flatc output {}", adapter.display()).into(),
+                );
             }
         }
         publish(files, self.check)?;
@@ -363,4 +400,20 @@ fn publish(files: Files, check: bool) -> Result<(), String> {
             stale.join("\n")
         ))
     }
+}
+
+/// Compile one source contract without publishing any bindings.
+pub fn signatures(
+    compiler: &Path,
+    schema: &Path,
+) -> Result<std::collections::BTreeMap<String, binary_schema::Signature>, CompilerError> {
+    let schema = schema
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", schema.display()))?;
+    if schema.extension().and_then(|s| s.to_str()) != Some("fbs") {
+        return Err("expected a .fbs schema".into());
+    }
+    let work = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let binary = compile_schema(compiler, &schema, work.path())?;
+    binary_schema::signatures(&fs::read(binary).map_err(|e| e.to_string())?).map_err(Into::into)
 }

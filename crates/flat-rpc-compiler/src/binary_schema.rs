@@ -23,6 +23,88 @@ pub fn generate(bytes: &[u8], language: Language) -> Result<String, String> {
     Ok(render(&resolve(bytes)?, language))
 }
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use std::sync::Arc;
+
+pub struct Signature {
+    pub request: String,
+    pub response: String,
+    pub request_payload: PayloadGraph,
+    pub response_payload: PayloadGraph,
+}
+
+pub struct PayloadGraph {
+    root: String,
+    tables: Arc<BTreeMap<String, model::Payload>>,
+}
+
+impl PayloadGraph {
+    // A writer cannot send a subtree behind a field or union tag it doesn't know.
+    // Follow shared wire slots and visit each pair once, even in recursive schemas.
+    pub fn missing_requirements(&self, writer: &Self) -> BTreeSet<(String, u16)> {
+        let mut pending = vec![(&self.root, &writer.root)];
+        let mut seen = BTreeSet::new();
+        let mut missing = BTreeSet::new();
+        while let Some((read, write)) = pending.pop() {
+            let reader = &self.tables[read];
+            let source = &writer.tables[write];
+            if reader.inline || !seen.insert((read, write)) {
+                continue;
+            }
+            for field in &reader.fields {
+                let other = source
+                    .fields
+                    .binary_search_by_key(&field.id, |f| f.id)
+                    .ok()
+                    .map(|i| &source.fields[i]);
+                if field.required && !other.is_some_and(|f| f.required) {
+                    missing.insert((reader.qualified_name.clone(), field.id));
+                }
+                let Some(other) = other else { continue };
+                if let (Some(a), Some(b)) = (&field.nested, &other.nested) {
+                    pending.push((a, b));
+                }
+                for variant in &field.variants {
+                    if let Some(peer) = other.variants.iter().find(|v| v.tag == variant.tag) {
+                        pending.push((&variant.table, &peer.table));
+                    }
+                }
+            }
+        }
+        missing
+    }
+}
+
+pub fn signatures(bytes: &[u8]) -> Result<BTreeMap<String, Signature>, String> {
+    let model = model::resolve_contract(bytes)?;
+    let mut routes = BTreeMap::new();
+    let inputs = Arc::new(model.inputs);
+    let outputs = Arc::new(model.outputs);
+    for method in model
+        .services
+        .into_iter()
+        .flat_map(|service| service.methods)
+    {
+        routes.insert(
+            method.route,
+            Signature {
+                request: method.request.qualified_name,
+                response: method.response.qualified_name,
+                request_payload: PayloadGraph {
+                    root: method.request.ts,
+                    tables: inputs.clone(),
+                },
+                response_payload: PayloadGraph {
+                    root: method.response.ts,
+                    tables: outputs.clone(),
+                },
+            },
+        );
+    }
+    Ok(routes)
+}
+
 pub(crate) fn render(model: &model::Model, language: Language) -> String {
     if language == Language::TypeScript {
         return typescript::generate(model, None);

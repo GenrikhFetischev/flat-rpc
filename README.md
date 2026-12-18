@@ -261,6 +261,19 @@ The [last revision with the handwritten compiler](https://github.com/GenrikhFeti
 
 See the [research](docs/research.md) and [implementation roadmap](ROADMAP.md).
 
+## Check schema compatibility
+
+```sh
+work=$(mktemp -d)
+echo 'table A {} rpc_service Echo { Ping(A):A; }' > "$work/released.fbs"
+echo 'table A { child:Child; } table Child { name:string (required); } rpc_service Echo { Ping(A):A; }' > "$work/proposed.fbs"
+cargo run -p flat-rpc-cli -- check-compatibility --previous "$work/released.fbs" --current "$work/proposed.fbs" --format json
+```
+
+The check runs flatc conformance from the released schema to the proposed schema. Optional field additions pass. A conformance failure conservatively flags both directions. Each caller also needs a matching route and fully qualified request and response types on the opposite responder. A new method breaks calls to older responders until they upgrade. Removing a method breaks older callers. Required fields are checked in the direction each request and response travels. Either incompatibility exits with status 1.
+
+Pass `--format json` (or `--json`) to `generate` or `check-compatibility` for one JSON object on stdout. Read `success` and inspect `diagnostics` for compiler failures. Completed comparisons report `compatible` and `diagnostics` under `previous_to_current` and `current_to_previous` (caller to responder). Each error has `id`, `severity` and `message`, plus `file`, `line` and `column` when flatc provides a position. Match on `compiler.error`, `flatc.schema`, `flatc.conformance`, `rpc.missing_route`, `rpc.required_field` or `rpc.signature_changed`. Message wording can change.
+
 ## Packaging and releases
 
 The [release guide](docs/publishing.md) covers local installation from archives, the support matrix and publishing through a GitHub Release. The Rust runtime is `flat-rpc` with optional `websocket` and `tracing` features. The `flat-rpc-cli` crate installs the executable used by the npm launcher.
