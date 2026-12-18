@@ -2,9 +2,20 @@
 
 See the [preview specs](docs/specs/README.md) for contracts and acceptance checks, the [release train](docs/specs/07-quality.md#release-train) for version gates and the [backlog](docs/backlog.md) for implementation order.
 
-**Goal** — A browser developer calls a typed TypeScript method. A Rust developer implements a typed async handler. Both work from one FlatBuffers schema and can change it with confidence.
+**Goal** — Generate Rust and JavaScript clients and servers from one standard FlatBuffers schema. Each connection supports unary calls in one direction on wire v1.
 
-The first audience is a team that owns both ends of a long-lived connection. The first release supports unary RPC over WebSocket with an in-memory adapter for tests. Server push is the next experiment after unary calls work reliably.
+## Next release
+
+[0.1.0-beta.1](https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1) is the published baseline. The next development line is 0.2.0. Follow the [parity specification](docs/specs/08-parity.md) and [G0–G9 backlog](docs/parity-backlog.md).
+
+| Stage | Outcome |
+| --- | --- |
+| G0–G1 | Resumable releases, shared contracts and additive role selection |
+| G2–G5 | JavaScript responders on four hosts, Rust callers, TLS and recovery |
+| G6–G7 | Native CLI, ESM, scaffolding, watch mode and evolution checks |
+| G8–G9 | Interoperability evidence, performance, versioned docs and Notes Workspace |
+
+Server push and streaming remain deferred. The [1.0 gates](docs/backlog.md#f--100--stable-interoperability) still require an external pilot and independent upgrades. The original milestone checklist below records the preview plan and does not track current issue completion.
 
 ## Implementation status
 

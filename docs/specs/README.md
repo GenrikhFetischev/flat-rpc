@@ -1,4 +1,6 @@
-# Unary RPC preview
+# Unary RPC specifications
+
+The [0.2 parity design](08-parity.md) extends the preview contracts below. See [role selection](../adr/0008-role-parity.md), [host boundaries](../adr/0009-portable-hosts.md) and the [implementation backlog](../parity-backlog.md).
 
 **Design targets.** These specs describe upcoming work. The [process test](../../examples/notes/test.mjs) checks serialization. The [browser test](../../examples/notes/browser.mjs) exercises two persistent client connections against the same Rust listener.
 

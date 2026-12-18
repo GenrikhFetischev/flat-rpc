@@ -1,6 +1,6 @@
 # Domain docs
 
-Treat flat-rpc as a single domain across the generator, Rust server and TypeScript client.
+Treat flat-rpc as a single domain across the generator, Rust and JavaScript callers and responders, and host adapters.
 
 Before exploring the code, read the root `GLOSSARY.md` and relevant architecture decision records in `docs/adr/` when available. Skip missing files silently. Create entries through domain modeling as terms and decisions are settled.
 

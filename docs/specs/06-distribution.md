@@ -1,6 +1,6 @@
 # 06 · Workspace and distribution
 
-These are preview targets. Package names are provisional.
+The original preview targets below are extended by [0.2 distribution](08-parity.md#generation-and-packaging). Verify new crate and npm names before publication.
 
 ## Workspace
 
