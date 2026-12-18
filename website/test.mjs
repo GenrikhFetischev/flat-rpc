@@ -1,3 +1,4 @@
+import { playground } from "./playground.test.mjs";
 import { checkLinks } from "./checks.mjs";
 import { examples } from "./examples.mjs";
 import { chromium } from "playwright";
@@ -13,8 +14,9 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const base = `http://127.0.0.1:${server.httpServer.address().port}/flat-rpc/`;
+  await playground(page, base);
   const links = new Set();
-  const pages = ["index", "tutorial", "extend", "browser", "reference", "next"];
+  const pages = ["index", "tutorial", "extend", "browser", "reference", "playground", "next"];
   for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     for (const name of pages) {
@@ -48,9 +50,9 @@ try {
       const version = page.getByLabel("Version", { exact: true });
       assert.equal(
         await version.inputValue(),
-        name === "next" ? "Next" : "0.1.0-beta.1",
+        ["next", "playground"].includes(name) ? "Next" : "0.1.0-beta.1",
       );
-      if (name !== "next") {
+      if (!["next", "playground"].includes(name)) {
         await page.locator("figure button").first().click();
         await page
           .getByRole("button", { name: /Copied|Selected/ })

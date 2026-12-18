@@ -6,6 +6,7 @@
     "test": "node --test checks.test.mjs && npm run build && node test.mjs"
   },
   "devDependencies": {
+    "flatbuffers": "25.9.23",
     "playwright": "1.66.1",
     "vite": "8.4.4",
     "vitepress": "2.0.0-alpha.21",
