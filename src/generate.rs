@@ -14,6 +14,7 @@ pub struct Options {
     /// TypeScript adapter file or output directory.
     #[arg(long)]
     ts: Option<PathBuf>,
+    /// ESM adapter file or output directory, including .d.ts declarations.
     #[arg(long)]
     js: Option<PathBuf>,
     #[arg(long, value_name = "client|server|both")]

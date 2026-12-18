@@ -95,3 +95,4 @@ mod generation;
 pub use binary_schema::{generate as generate_adapter, Language, Signature};
 pub use generation::{signatures, CompilerError};
 pub use generation::{Generation, Role, Roles};
+mod javascript;

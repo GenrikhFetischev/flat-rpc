@@ -7,7 +7,7 @@ use std::{
     process::Command,
 };
 
-fn verify(file: &mut File, expected: &str, kind: &str) -> io::Result<()> {
+pub(super) fn verify(file: &mut File, expected: &str, kind: &str) -> io::Result<()> {
     file.rewind()?;
     let mut hash = Sha256::new();
     let mut buffer = [0; 65536];
@@ -32,29 +32,7 @@ fn install(dir: &Path, path: &Path, artifact: &Artifact) -> io::Result<()> {
         artifact.asset
     );
     let mut archive = tempfile::tempfile_in(dir)?;
-    let status = Command::new("curl")
-        .args([
-            "--disable",
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--proto",
-            "=https",
-            "--max-time",
-            "120",
-            "--max-filesize",
-            "16777216",
-        ])
-        .arg(&url)
-        .stdout(archive.try_clone()?)
-        .status()
-        .map_err(|e| io::Error::other(format!("cannot run curl: {e}")))?;
-    if !status.success() {
-        return Err(io::Error::other(format!(
-            "download of {url} failed ({status})"
-        )));
-    }
+    download(&url, &archive)?;
     verify(&mut archive, artifact.archive, "archive")?;
     let mut zip = zip::ZipArchive::new(archive)?;
     let mut entry = zip.by_name(EXE)?;
@@ -96,4 +74,31 @@ pub fn resolve(dir: &Path, artifact: &Artifact, offline: bool) -> Result<PathBuf
     };
     cached().map_err(|e| format!("{}: {e}", path.display()))?;
     check(&path)
+}
+
+pub(super) fn download(url: &str, archive: &File) -> io::Result<()> {
+    let status = Command::new("curl")
+        .args([
+            "--disable",
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--proto",
+            "=https",
+            "--max-time",
+            "120",
+            "--max-filesize",
+            "16777216",
+        ])
+        .arg(url)
+        .stdout(archive.try_clone()?)
+        .status()
+        .map_err(|e| io::Error::other(format!("cannot run curl: {e}")))?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "download of {url} failed ({status})"
+        )));
+    }
+    Ok(())
 }
