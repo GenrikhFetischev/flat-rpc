@@ -238,7 +238,18 @@ impl Generation {
             } else {
                 &mut outputs
             };
-            if let Some(flatc) = &compiler {
+            // BFBS normally expects externally supplied payloads. The JS target
+            // always emits a complete module tree from the same schema.
+            let payload_compiler = if js && compiler.is_none() {
+                Some(resolve(
+                    self.flatc.as_deref(),
+                    self.cache_dir.as_deref(),
+                    self.offline || self.check,
+                )?)
+            } else {
+                compiler.clone()
+            };
+            if let Some(flatc) = &payload_compiler {
                 let stage = work.path().join(ext);
                 run(
                     flatc,
@@ -322,7 +333,7 @@ impl Generation {
                 } else {
                     target.parent().unwrap()
                 };
-                for (path, contents) in staged {
+                for (path, contents) in &staged {
                     fs::create_dir_all(path.parent().unwrap())
                         .and_then(|_| fs::write(path, contents))
                         .map_err(|e| e.to_string())?;
@@ -332,7 +343,23 @@ impl Generation {
                     self.cache_dir.as_deref(),
                     self.offline || self.check,
                 )?;
-                collect(&work.path().join("esm"), dest, &mut outputs).map_err(|e| e.to_string())?;
+                let emitted = work.path().join("esm");
+                // Config globbing and TypeScript's module rules can silently
+                // omit inputs. Never publish or validate an incomplete tree.
+                for path in staged.keys() {
+                    let relative = path.strip_prefix(&js_source).unwrap();
+                    for extension in ["js", "d.ts"] {
+                        let expected = relative.with_extension(extension);
+                        if !emitted.join(&expected).is_file() {
+                            return Err(format!(
+                                "--js failed to emit {}",
+                                dest.join(expected).display()
+                            )
+                            .into());
+                        }
+                    }
+                }
+                collect(&emitted, dest, &mut outputs).map_err(|e| e.to_string())?;
             }
         }
         publish(outputs, self.check)?;

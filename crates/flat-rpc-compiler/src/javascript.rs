@@ -70,7 +70,7 @@ pub(super) fn emit(work: &Path, cache: Option<&Path>, offline: bool) -> Result<(
         "declaration": true, "noCheck": true, "types": [],
         "rootDir": "javascript", "outDir": "esm"
       },
-      "include": ["javascript/**/*.ts"]
+      "include": ["javascript/**/*.ts", "javascript/**/.*.ts"], "exclude": []
     }"#,
     )
     .map_err(|e| e.to_string())?;

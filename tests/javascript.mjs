@@ -15,21 +15,29 @@ entry='${schema}'
 output='client'
 `);
   execFileSync("target/debug/flat-rpc", ["generate", "--config", join(cwd, "flat-rpc.toml"), ...options]);
+  execFileSync(flatc, ["-b", "--schema", "--bfbs-builtins", "-o", cwd, schema]);
+  const binary = join(cwd, "schema.bfbs");
   for (const role of ["server", "both"]) {
-    execFileSync("target/debug/flat-rpc", ["generate", "examples/notes/schema.fbs",
+    execFileSync("target/debug/flat-rpc", ["generate", role === "server" ? binary : schema,
       "--js", join(cwd, role), "--js-role", role, "--offline", ...options]);
   }
   for (const role of ["client", "server", "both"]) {
     execFileSync("target/debug/flat-rpc", ["generate", schema, "--js", join(cwd, role, "rpc.js"),
       "--js-role", role, "--check", ...options]);
   }
+  cpSync("tests/services", join(cwd, "services"), { recursive: true });
+  const entry = join(cwd, "entry.fbs");
+  writeFileSync(entry, 'include "services/notes.fbs";\n');
+  execFileSync("target/debug/flat-rpc", ["generate", entry, "--js", join(cwd, "imports"),
+    "--js-role", "both", "--offline", ...options]);
   const mixed = ["generate", schema, "--ts", join(cwd, "source"),
-    "--js", join(cwd, "custom/bindings.js"), "--js-role", "both", ...options];
+    "--js", join(cwd, "custom/.bindings.js"), "--js-role", "both", ...options];
   execFileSync("target/debug/flat-rpc", [...mixed, "--offline"]);
-  writeFileSync(join(cwd, "custom/bindings.d.ts"), "stale");
+  writeFileSync(join(cwd, "custom/.bindings.d.ts"), "stale");
   const check = spawnSync("target/debug/flat-rpc", [...mixed, "--check"], { encoding: "utf8" });
   assert.notEqual(check.status, 0);
   assert.match(check.stderr, /bindings\.d\.ts/);
+  execFileSync("target/debug/flat-rpc", [...mixed, "--offline"]);
   writeFileSync(join(cwd, "package.json"), '{"type":"module"}');
   cpSync("node_modules/flatbuffers", join(cwd, "node_modules/flatbuffers"), { recursive: true });
   for (const path of ["dist", "package.json"]) {
@@ -42,6 +50,8 @@ import { connectInMemory } from "flat-rpc/testing";
 import { createClient } from "./client/rpc.js";
 import { NotesService } from "./server/rpc.js";
 import * as both from "./both/rpc.js";
+import "./imports/rpc.js";
+import "./custom/.bindings.js";
 assert.throws(() => import.meta.resolve("typescript"), { code: "ERR_MODULE_NOT_FOUND" });
 for (const api of [{ createClient, NotesService }, both]) {
   const connection = connectInMemory(createServer().register(api.NotesService, {
@@ -57,6 +67,8 @@ for (const api of [{ createClient, NotesService }, both]) {
 import { createClient, type Unary } from "./client/rpc.js";
 import { NotesService, type NotesHandler } from "./server/rpc.js";
 import * as both from "./both/rpc.js";
+import "./imports/rpc.js";
+import "./custom/.bindings.js";
 import { NoteKeyT } from "./client/notes/note-key.js";
 declare const call: Unary;
 const handler: NotesHandler = {
