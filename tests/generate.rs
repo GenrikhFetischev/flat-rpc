@@ -304,7 +304,7 @@ role = "both"
 }
 
 #[test]
-fn unavailable_roles_never_publish_partial_outputs() {
+fn javascript_cache_failures_never_publish_partial_outputs() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     fs::write(
@@ -312,27 +312,39 @@ fn unavailable_roles_never_publish_partial_outputs() {
         include_str!("../examples/notes/schema.fbs"),
     )
     .unwrap();
-    for role in ["client", "server", "both"] {
-        fs::write(
-            dir.join("flat-rpc.toml"),
-            format!("[schemas]\nentry='schema.fbs'\n[javascript]\noutput='out'\nrole='{role}'"),
-        )
+    let compiler = Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
+        .args(["flatc", "--offline"])
+        .output()
         .unwrap();
-        for result in [
-            generate(dir, &["schema.fbs", "--js", "out", "--js-role", role]),
-            generate(dir, &[]),
-        ] {
-            assert!(!result.status.success());
-            let message = String::from_utf8_lossy(&result.stderr).to_lowercase();
-            assert!(
-                message.contains(
-                    &format!("JavaScript {role} generation is unavailable").to_lowercase()
-                ),
-                "{message}"
-            );
-            assert!(!dir.join("out").exists());
-        }
+    let flatc = std::str::from_utf8(&compiler.stdout).unwrap().trim();
+    let run = |flag| {
+        generate(
+            dir,
+            &[
+                "schema.fbs",
+                "--flatc",
+                flatc,
+                "--ts",
+                "source",
+                "--js",
+                "out",
+                "--cache-dir",
+                "cache",
+                flag,
+            ],
+        )
+    };
+    for flag in ["--offline", "--check"] {
+        let result = run(flag);
+        assert!(String::from_utf8_lossy(&result.stderr).contains("offline cache miss"));
+        assert!(!dir.join("cache").exists());
     }
+    fs::create_dir(dir.join("cache")).unwrap();
+    fs::write(dir.join("cache/typescript-5.9.3.tgz"), "corrupt").unwrap();
+    let result = run("--offline");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("checksum mismatch"));
+    assert!(!dir.join("out").exists());
+    assert!(!dir.join("source").exists());
 }
 
 #[test]
@@ -420,4 +432,199 @@ fn rust_name_conflicts_stop_before_publishing_payloads() {
         assert!(!result.status.success());
         assert!(!dir.join("out").exists());
     }
+}
+
+#[test]
+fn generation_manifest_tracks_inputs_and_bindings() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    ok(generate(dir, &["schema.fbs", "--rust", "out"]));
+    let manifest = fs::read_to_string(dir.join("out/.flat-rpc-rpc.rs.json")).unwrap();
+    assert!(
+        manifest.contains("schema.fbs")
+            && manifest.contains("rpc.rs")
+            && manifest.contains(env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn obsolete_bindings_are_reported_before_safe_removal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    ok(generate(
+        dir,
+        &["schema.fbs", "--rust", "out", "--rust-role", "both"],
+    ));
+    let obsolete = dir.join("out/rpc-client.rs");
+    let result = generate(dir, &["schema.fbs", "--rust", "out", "--check"]);
+    assert!(String::from_utf8_lossy(&result.stderr).contains("rpc-client.rs"));
+    assert!(obsolete.exists());
+    ok(generate(dir, &["schema.fbs", "--rust", "out"]));
+    assert!(!obsolete.exists());
+}
+
+#[test]
+fn regeneration_preserves_edited_bindings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    let args = ["schema.fbs", "--rust", "out"];
+    ok(generate(dir, &args));
+    let file = dir.join("out/rpc.rs");
+    fs::write(&file, "edited").unwrap();
+    assert!(!generate(dir, &args).status.success());
+    assert_eq!(fs::read_to_string(file).unwrap(), "edited");
+}
+
+#[test]
+fn cleanup_rejects_paths_outside_the_output_tree() {
+    for escape in ["../victim.rs", "link/victim.rs", "absolute"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        fs::write(
+            dir.join("schema.fbs"),
+            include_str!("../examples/notes/schema.fbs"),
+        )
+        .unwrap();
+        ok(generate(
+            dir,
+            &["schema.fbs", "--rust", "out", "--rust-role", "both"],
+        ));
+        let victim = dir.join("victim.rs");
+        fs::rename(dir.join("out/rpc-client.rs"), &victim).unwrap();
+        if escape.starts_with("link") {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(dir, dir.join("out/link")).unwrap();
+            #[cfg(not(unix))]
+            continue;
+        }
+        let path = dir.join("out/.flat-rpc-rpc.rs.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let escape = if escape == "absolute" {
+            victim.to_str().unwrap()
+        } else {
+            escape
+        };
+        manifest["outputs"][escape] = manifest["outputs"]
+            .as_object_mut()
+            .unwrap()
+            .remove("rpc-client.rs")
+            .unwrap();
+        let manifest = manifest.to_string();
+        fs::write(&path, manifest).unwrap();
+        assert!(!generate(dir, &["schema.fbs", "--rust", "out"])
+            .status
+            .success());
+        assert!(victim.exists());
+    }
+}
+
+#[test]
+fn check_reports_a_missing_manifest_without_recreating_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let schema = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/services/notes.fbs");
+    let schema = schema.to_str().unwrap();
+    ok(generate(dir, &[schema, "--rust", "out"]));
+    let path = dir.join("out/.flat-rpc-rpc.rs.json");
+    let record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(record["inputs"]["keys.fbs"].as_str().unwrap().len(), 64);
+    assert_eq!(record["outputs"]["rpc.rs"].as_str().unwrap().len(), 64);
+    fs::remove_file(&path).unwrap();
+    assert!(!generate(dir, &[schema, "--rust", "out", "--check"])
+        .status
+        .success());
+    assert!(!path.exists());
+}
+
+#[test]
+fn obsolete_record_cannot_delete_a_current_binding() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    let args = ["schema.fbs", "--rust", "out", "--ts", "out"];
+    ok(generate(dir, &args));
+    let rust = dir.join("out/.flat-rpc-rpc.rs.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&rust).unwrap()).unwrap();
+    let ts: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.join("out/.flat-rpc-rpc.ts.json")).unwrap()).unwrap();
+    record["outputs"]["rpc.ts"] = ts["outputs"]["rpc.ts"].clone();
+    fs::write(&rust, record.to_string()).unwrap();
+    let binding = dir.join("out/rpc.ts");
+    let original = fs::read(&binding).unwrap();
+    assert!(!generate(dir, &args).status.success());
+    assert_eq!(fs::read(binding).unwrap(), original);
+}
+
+#[test]
+fn replacing_a_binding_leaves_other_hard_links_unchanged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    ok(generate(dir, &["schema.fbs", "--rust", "out"]));
+    let copy = dir.join("copy.rs");
+    fs::hard_link(dir.join("out/rpc.rs"), &copy).unwrap();
+    let original = fs::read(&copy).unwrap();
+    ok(generate(
+        dir,
+        &["schema.fbs", "--rust", "out", "--rust-role", "both"],
+    ));
+    assert_eq!(fs::read(copy).unwrap(), original);
+}
+
+#[test]
+fn shared_payloads_cannot_gain_a_second_owner() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    ok(generate(dir, &["schema.fbs", "--rust", "out/a.rs"]));
+    assert!(!generate(dir, &["schema.fbs", "--rust", "out/b.rs"])
+        .status
+        .success());
+    assert!(!dir.join("out/b.rs").exists());
+}
+
+#[test]
+fn missing_parent_cannot_hide_edits_during_preflight() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("schema.fbs"),
+        include_str!("../examples/notes/schema.fbs"),
+    )
+    .unwrap();
+    ok(generate(dir, &["schema.fbs", "--rust", "out"]));
+    let file = dir.join("out/rpc.rs");
+    fs::write(&file, "edited").unwrap();
+    assert!(!generate(dir, &["schema.fbs", "--rust", "missing/../out"])
+        .status
+        .success());
+    assert_eq!(fs::read_to_string(file).unwrap(), "edited");
 }

@@ -1,3 +1,4 @@
+mod manifest;
 use crate::{binary_schema, resolve, Language};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -153,42 +154,17 @@ impl Generation {
             return Err("Rust runtime path requires Rust output".into());
         }
         let runtime = runtime.map(binary_schema::runtime_path).transpose()?;
-        for (language, output, role, default, supported) in [
-            (
-                "Rust",
-                &self.rust,
-                roles.rust,
-                Role::Server,
-                &[Role::Server, Role::Client, Role::Both][..],
-            ),
-            (
-                "TypeScript",
-                &self.typescript,
-                roles.typescript,
-                Role::Client,
-                &[Role::Client, Role::Server, Role::Both],
-            ),
-            (
-                "JavaScript",
-                &roles.javascript_output,
-                roles.javascript,
-                Role::Client,
-                &[],
-            ),
+        for (language, output, role) in [
+            ("Rust", &self.rust, roles.rust),
+            ("TypeScript", &self.typescript, roles.typescript),
+            ("JavaScript", &roles.javascript_output, roles.javascript),
         ] {
-            if output.is_none() {
-                if role.is_some() {
-                    return Err(format!("{language} role requires an output").into());
-                }
-                continue;
-            }
-            let selected = role.unwrap_or(default);
-            if !supported.contains(&selected) {
-                return Err(format!("{language} {selected:?} generation is unavailable").into());
+            if output.is_none() && role.is_some() {
+                return Err(format!("{language} role requires an output").into());
             }
         }
-        if self.rust.is_none() && self.typescript.is_none() {
-            return Err("select at least one output with --rust or --ts".into());
+        if self.rust.is_none() && self.typescript.is_none() && roles.javascript_output.is_none() {
+            return Err("select at least one output with --rust, --ts or --js".into());
         }
         let schema = self
             .schema
@@ -196,7 +172,8 @@ impl Generation {
             .map_err(|e| format!("{}: {e}", self.schema.display()))?;
         let work = tempfile::tempdir().map_err(|e| e.to_string())?;
         let mut sources = vec![schema.clone()];
-        let mut files = Files::new();
+        let mut outputs = Files::new();
+        let mut obsolete = BTreeSet::new();
         let mut compiler = None;
         let binary = match schema.extension().and_then(|s| s.to_str()) {
             Some("bfbs") => schema.clone(),
@@ -218,12 +195,28 @@ impl Generation {
             let base = schema.parent().unwrap();
             sources.extend(model.source_files.iter().map(|name| base.join(name)));
         }
-        for (target, language) in [
-            (&self.rust, Language::Rust),
-            (&self.typescript, Language::TypeScript),
+        let js_source = work.path().join("javascript");
+        for (target, language, role, js) in [
+            (&self.rust, Language::Rust, roles.rust, false),
+            (
+                &self.typescript,
+                Language::TypeScript,
+                roles.typescript,
+                false,
+            ),
+            (
+                &roles.javascript_output,
+                Language::TypeScript,
+                roles.javascript,
+                true,
+            ),
         ] {
             let Some(target) = target else { continue };
-            let (flag, ext) = language.target();
+            let (flag, ext) = if js {
+                ("--js", "js")
+            } else {
+                language.target()
+            };
             let directory = target.extension().is_none() || target.is_dir();
             let mut adapter = if directory {
                 target.join(format!("rpc.{ext}"))
@@ -232,26 +225,53 @@ impl Generation {
             } else {
                 return Err(format!("{flag} expects a directory or .{ext} file").into());
             };
-            if let Some(flatc) = &compiler {
+            let destination = adapter.clone();
+            let mut bindings = Files::new();
+            let mut staged = Files::new();
+            let files = if js {
+                adapter = js_source
+                    .join(adapter.file_name().unwrap())
+                    .with_extension("ts");
+                if adapter
+                    .file_stem()
+                    .is_some_and(|s| s.to_string_lossy().to_ascii_lowercase().ends_with(".d"))
+                {
+                    return Err("--js adapter name cannot end in .d.js".into());
+                }
+                &mut staged
+            } else {
+                &mut bindings
+            };
+            // BFBS normally expects externally supplied payloads. The JS target
+            // always emits a complete module tree from the same schema.
+            let payload_compiler = if js && compiler.is_none() {
+                Some(resolve(
+                    self.flatc.as_deref(),
+                    self.cache_dir.as_deref(),
+                    self.offline || self.check,
+                )?)
+            } else {
+                compiler.clone()
+            };
+            if let Some(flatc) = &payload_compiler {
                 let stage = work.path().join(ext);
                 run(
                     flatc,
                     &schema,
                     &stage,
-                    &[flag, "--gen-all", "--gen-object-api"],
+                    &[language.target().0, "--gen-all", "--gen-object-api"],
                 )?;
-                collect(&stage, adapter.parent().unwrap(), &mut files)
-                    .map_err(|e| e.to_string())?;
+                collect(&stage, adapter.parent().unwrap(), files).map_err(|e| e.to_string())?;
             }
             if directory && language == Language::TypeScript && files.contains_key(&adapter) {
-                adapter = target.join(match roles.typescript.unwrap_or(Role::Client) {
+                adapter = adapter.with_file_name(match role.unwrap_or(Role::Client) {
                     Role::Client => "rpc-client.ts",
                     Role::Server => "rpc-server.ts",
                     Role::Both => "rpc-index.ts",
                 });
             }
             use binary_schema::typescript;
-            let code = match (language, roles.typescript) {
+            let code = match (language, role) {
                 (Language::TypeScript, Some(Role::Server)) => typescript::server(&model, None)?,
                 (Language::TypeScript, Some(Role::Both)) => {
                     let stem = adapter
@@ -311,8 +331,55 @@ impl Generation {
                     format!("adapter conflicts with flatc output {}", adapter.display()).into(),
                 );
             }
+            if js {
+                let dest = if directory {
+                    target.as_path()
+                } else {
+                    target.parent().unwrap()
+                };
+                for (path, contents) in &staged {
+                    fs::create_dir_all(path.parent().unwrap())
+                        .and_then(|_| fs::write(path, contents))
+                        .map_err(|e| e.to_string())?;
+                }
+                crate::javascript::emit(
+                    work.path(),
+                    self.cache_dir.as_deref(),
+                    self.offline || self.check,
+                )?;
+                let emitted = work.path().join("esm");
+                // Config globbing and TypeScript's module rules can silently
+                // omit inputs. Never publish or validate an incomplete tree.
+                for path in staged.keys() {
+                    let relative = path.strip_prefix(&js_source).unwrap();
+                    for extension in ["js", "d.ts"] {
+                        let expected = relative.with_extension(extension);
+                        if !emitted.join(&expected).is_file() {
+                            return Err(format!(
+                                "--js failed to emit {}",
+                                dest.join(expected).display()
+                            )
+                            .into());
+                        }
+                    }
+                }
+                collect(&emitted, dest, &mut bindings).map_err(|e| e.to_string())?;
+            }
+            manifest::stage(
+                &destination,
+                &schema,
+                &sources,
+                &mut bindings,
+                &mut obsolete,
+                self.check,
+            )?;
+            for (path, data) in bindings {
+                if outputs.insert(path.clone(), data).is_some() {
+                    return Err(format!("conflicting output {}", path.display()).into());
+                }
+            }
         }
-        publish(files, self.check)?;
+        publish(outputs, obsolete, self.check)?;
         sources.sort();
         sources.dedup();
         Ok(sources)
@@ -321,10 +388,10 @@ impl Generation {
 
 // Resolve existing links before processing "..". Missing directories may
 // still be traversed during create_dir_all, so keep those as required paths.
-fn validate_outputs(files: &Files) -> io::Result<()> {
+fn validate_outputs<'a>(files: impl Iterator<Item = &'a PathBuf>) -> io::Result<()> {
     let mut outputs = BTreeSet::new();
     let mut directories = BTreeSet::new();
-    for path in files.keys() {
+    for path in files {
         let mut resolved = PathBuf::new();
         let absolute = std::path::absolute(path)?;
         let mut components = absolute.components().peekable();
@@ -373,10 +440,30 @@ fn validate_outputs(files: &Files) -> io::Result<()> {
     Ok(())
 }
 
-fn publish(files: Files, check: bool) -> Result<(), String> {
-    validate_outputs(&files).map_err(|e| e.to_string())?;
+fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
+    use io::Write;
+    let parent = path.parent().unwrap();
+    fs::create_dir_all(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(contents)?;
+    temporary.persist(path)?;
+    Ok(())
+}
+
+fn publish(files: Files, obsolete: BTreeSet<PathBuf>, check: bool) -> Result<(), String> {
+    validate_outputs(files.keys().chain(obsolete.iter())).map_err(|e| e.to_string())?;
     let mut stale = Vec::new();
-    for (path, contents) in files {
+    for path in &obsolete {
+        if check {
+            stale.push(path.display().to_string());
+        } else {
+            fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    // Record ownership only after the bindings are on disk.
+    let mut ordered: Vec<_> = files.into_iter().collect();
+    ordered.sort_by_key(|(path, _)| path.extension().is_some_and(|ext| ext == "json"));
+    for (path, contents) in ordered {
         match fs::read(&path) {
             Ok(existing) if existing == contents => continue,
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
@@ -387,9 +474,7 @@ fn publish(files: Files, check: bool) -> Result<(), String> {
         if check {
             stale.push(path.display().to_string());
         } else {
-            fs::create_dir_all(path.parent().unwrap())
-                .and_then(|_| fs::write(&path, contents))
-                .map_err(|e| format!("{}: {e}", path.display()))?;
+            replace_file(&path, &contents).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
     if stale.is_empty() {

@@ -23,14 +23,16 @@ impl Fixture {
         Self(root)
     }
 
-    fn generate(&self, lang: &str) -> Result<String, String> {
+    fn generate(&self, lang: &str, seed_existing: bool) -> Result<String, String> {
         let (flag, name) = if lang == "rust" {
             ("--rust", "rpc.rs")
         } else {
             ("--ts", "rpc.ts")
         };
         let file = self.0.join(name);
-        fs::write(&file, "unchanged").unwrap();
+        if seed_existing {
+            fs::write(&file, "unchanged").unwrap();
+        }
         let result = Command::new(env!("CARGO_BIN_EXE_flat-rpc"))
             .arg("generate")
             .arg(self.0.join("schema.bfbs"))
@@ -71,8 +73,8 @@ fn shared_input_and_reordered_services_preserve_routes() {
         }"#,
     );
     for lang in ["rust", "ts"] {
-        let output = a.generate(lang).unwrap();
-        assert_eq!(output, b.generate(lang).unwrap());
+        let output = a.generate(lang, false).unwrap();
+        assert_eq!(output, b.generate(lang, false).unwrap());
         for route in [
             "notes.Notes.Get",
             "notes.Notes.Preview",
@@ -119,7 +121,7 @@ fn rejects_ambiguous_names_for_both_targets_before_writing() {
     ] {
         let fixture = Fixture::new(key, &format!("namespace notes; table A {{}} {decl}"));
         for lang in ["ts", "rust"] {
-            let error = fixture.generate(lang).unwrap_err();
+            let error = fixture.generate(lang, true).unwrap_err();
             assert!(error.contains(expected), "{error}");
         }
     }
@@ -134,7 +136,7 @@ fn enforces_route_length_in_bytes() {
             &format!("table A {{}} rpc_service Api {{ {name}(A):A; }}"),
         );
         for lang in ["ts", "rust"] {
-            let output = schema.generate(lang);
+            let output = schema.generate(lang, n > 255);
             if n == 255 {
                 assert!(output.unwrap().contains(&format!("Api.{name}")));
             } else {
@@ -153,7 +155,7 @@ fn unsupported_shapes_and_rpc_attributes_leave_outputs_untouched() {
     ] {
         let fixture = Fixture::new(name, source);
         for lang in ["rust", "ts"] {
-            let error = fixture.generate(lang).unwrap_err();
+            let error = fixture.generate(lang,true).unwrap_err();
             assert!(error.contains("Api.Get") && error.contains(expected), "{error}");
         }
     }
@@ -166,7 +168,7 @@ fn unused_fixed_arrays_are_rejected_before_publication() {
         "struct Fixed { bytes:[ubyte:4]; } table A {} rpc_service Api { Get(A):A; }",
     );
     for lang in ["rust", "ts"] {
-        let error = schema.generate(lang).unwrap_err();
+        let error = schema.generate(lang, true).unwrap_err();
         assert!(error.contains("Fixed.bytes"), "{error}");
     }
 }

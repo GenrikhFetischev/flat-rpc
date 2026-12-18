@@ -184,7 +184,7 @@ role = "client"
 output = "generated/rpc.ts"
 ```
 
-CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Rust defaults to server and TypeScript defaults to client. Rust and TypeScript support all three roles. JavaScript generation remains unavailable.
+CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Rust defaults to server. TypeScript and JavaScript default to client. All three languages support all three roles.
 
 For TypeScript, `--ts generated --ts-role server` emits `generated/rpc.ts` with a `NotesService` descriptor and a `NotesHandler<State>` interface for the Notes example. Objects and classes can implement handlers with a plain request and optional-to-use call context. Return a plain response or a promise. Blocking synchronous work stalls the event loop. Use `--ts-role both` to exercise a generated caller and responder together.
 
@@ -212,7 +212,35 @@ The current in-memory responder has no handler timeout or disconnect cancellatio
 
 With `--ts-role both`, import from `rpc-client.js` or `rpc-server.js` to load a single role. They share `rpc-contracts.ts` and the payload bindings. The `rpc.ts` entry point re-exports both roles.
 
-For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. It checks files expected from the current schema only, so it cannot identify obsolete files left by removed tables. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.
+For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. Commit the hidden `.flat-rpc-<adapter>.json` alongside each adapter to check obsolete paths too. For older trees run generation once to create missing manifests before enabling the check.
+
+Generation records the compiler version and SHA-256 hashes of schema inputs and outputs. Regenerating the same adapter removes obsolete files only when their hashes still match. A differing untracked file or a manual edit stops publication. Move your changes aside before retrying. Keep output directories free of symlinks. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.
+
+### JavaScript modules
+
+Use `--js generated --js-role both` or set `output = "generated"` and `role = "both"` under `[javascript]`. The CLI generates ES2022 modules and matching `.d.ts` files for the payloads and adapters. You can also specify an entry file such as `--js generated/bindings.js`. Use a separate directory for `--ts` if you also want the TypeScript sources.
+
+Run this example from the checkout with Node.js, tar and curl available. Consumers need only the runtime and FlatBuffers in an ESM project (`"type": "module"`).
+
+```sh
+npm ci --ignore-scripts
+npm run build --workspace flat-rpc
+cargo run -p flat-rpc-cli -- generate examples/notes/schema.fbs --js generated --js-role both
+node --input-type=module <<'JS'
+import { NotesService, createClient } from "./generated/rpc.js";
+import { createServer } from "flat-rpc/server";
+import { connectInMemory } from "flat-rpc/testing";
+
+const connection = connectInMemory(createServer().register(NotesService, {
+  get({ key }) { return { text: key }; },
+  exists() { return { exists: true }; }
+}));
+console.log(await createClient(connection.call).notes.get({ key: "welcome" }));
+connection.close();
+JS
+```
+
+On first use, `--js` downloads the TypeScript 5.9.3 npm archive to the compiler cache. This release has a portable JavaScript compiler that runs on Node.js across platforms. The workspace uses TypeScript 7 to check the emitted declarations independently. The generator verifies SHA-256 on every use and unpacks the archive in temporary storage. Run JavaScript generation once online before using `--offline` or `--check` with that cache. Neither generation nor execution requires a project TypeScript installation or tsconfig.
 
 ### Cargo build scripts
 
@@ -239,7 +267,7 @@ The payload filename follows the schema stem. Keep Rust payload bindings under `
 
 ### Precompiled schemas
 
-For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generated/rpc.rs --ts generated/rpc.ts` emits only the adapters and skips compiler discovery. Produce the BFBS with `flatc -b --schema --bfbs-builtins` so streaming attributes survive validation. Generate companion payloads with `--gen-all --gen-object-api`.
+For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generated/rpc.rs --ts generated/rpc.ts` emits only the adapters and skips compiler discovery. Produce the BFBS with `flatc -b --schema --bfbs-builtins` so streaming attributes survive validation. Generate companion payloads with `--gen-all --gen-object-api`. With `--js`, the generator invokes flatc even for BFBS input to include the JavaScript payloads and declarations.
 
 ### Migrate from the handwritten compiler
 
