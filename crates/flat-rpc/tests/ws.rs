@@ -43,10 +43,21 @@ async fn managed_calls_and_close_share_one_socket() {
         }
         assert!(matches!(socket.next().await, Some(Ok(Message::Close(_)))));
     });
-    let handle = Client::new().connect(&url).await.unwrap();
+    let handle = Client::new()
+        .caller(flat_rpc::Connection::builder().max_frame_size(128))
+        .connect(&url)
+        .await
+        .unwrap();
     let other = handle.clone();
+    assert_eq!(
+        other.call("S.a", &[0; 129]).await,
+        Err(flat_rpc::ClientError::InvalidRequest)
+    );
     assert_eq!(handle.call("S.a", &[1]).await, Ok(vec![2]));
     assert_eq!(other.call("S.a", &[1]).await, Ok(vec![2]));
+    // On the single-thread runtime the driver cannot run during this poll.
+    use futures_util::FutureExt;
+    assert!(other.close().now_or_never().is_none());
     other.close().await;
     assert!(!handle.is_connected());
     tokio::time::timeout(std::time::Duration::from_secs(3), peer)
@@ -168,20 +179,96 @@ async fn close_interrupts_backpressure_from_a_peer_that_stops_reading() {
             .unwrap()
     });
     let (handle, driver) = connection.unwrap();
-    let task = tokio::spawn(driver);
+    use futures_util::FutureExt;
+    use std::future::IntoFuture;
+    let mut driver = std::pin::pin!(driver);
     let data = vec![1; 900_000];
-    for _ in 0..24 {
-        let handle = handle.clone();
-        let body = data.clone();
-        tokio::spawn(async move {
-            let _ = handle.call("S.a", &body).await;
-        });
-        tokio::task::yield_now().await;
+    let mut pending = Vec::new();
+    for _ in 0..64 {
+        let mut call = handle.call("S.a", &data).into_future();
+        assert!(call.as_mut().now_or_never().is_none());
+        pending.push(call);
+        assert!(driver.as_mut().now_or_never().is_none());
+        if handle.stats().buffered_bytes > 0 {
+            break;
+        }
     }
+    // A write remains charged after polling the driver against the unread socket.
+    assert!(handle.stats().buffered_bytes > 0);
     handle.close().await;
-    tokio::time::timeout(std::time::Duration::from_secs(3), task)
+    tokio::time::timeout(std::time::Duration::from_secs(3), driver)
         .await
-        .unwrap()
         .unwrap();
     drop(peer);
+}
+
+#[tokio::test]
+async fn handshake_keeps_credentials_out_of_trace_logs() {
+    struct Capture(std::sync::Mutex<String>);
+    impl log::Log for Capture {
+        fn enabled(&self, _: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            use std::fmt::Write;
+            writeln!(self.0.lock().unwrap(), "{}", record.args()).unwrap();
+        }
+        fn flush(&self) {}
+    }
+    static TRACE: Capture = Capture(std::sync::Mutex::new(String::new()));
+    log::set_logger(&TRACE).unwrap();
+    log::set_max_level(log::LevelFilter::Trace);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "ws://{}/?token=query-secret",
+        listener.local_addr().unwrap()
+    );
+    let client = Client::new()
+        .header("Authorization", "Bearer auth-secret")
+        .unwrap()
+        .header("Cookie", "id=cookie-secret")
+        .unwrap();
+    let (connection, _peer) = tokio::join!(client.connect(&url), async {
+        accept_async(listener.accept().await.unwrap().0)
+            .await
+            .unwrap()
+    });
+    connection.unwrap().close().await;
+    log::trace!("capture enabled");
+    let output = TRACE.0.lock().unwrap().clone();
+    assert!(output.contains("capture enabled"));
+    for secret in ["query-secret", "auth-secret", "cookie-secret"] {
+        assert!(!output.contains(secret));
+    }
+}
+
+#[tokio::test]
+async fn rejects_invalid_or_unrequested_upgrade_options() {
+    use tokio_tungstenite::{
+        accept_hdr_async,
+        tungstenite::handshake::server::{Request, Response},
+    };
+    for (name, value) in [
+        ("sec-websocket-accept", "invalid"),
+        ("upgrade", "h2c"),
+        ("connection", "keep-alive"),
+        ("sec-websocket-protocol", "unrequested"),
+        ("sec-websocket-extensions", "permessage-deflate"),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let server = async {
+            accept_hdr_async(
+                listener.accept().await.unwrap().0,
+                |_: &Request, mut response: Response| {
+                    response.headers_mut().insert(name, value.parse().unwrap());
+                    Ok(response)
+                },
+            )
+            .await
+            .unwrap()
+        };
+        let (connection, _peer) = tokio::join!(Client::new().connect(&url), server);
+        assert!(connection.is_err(), "{name}");
+    }
 }

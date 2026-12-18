@@ -6,28 +6,16 @@ use tokio_tungstenite::tungstenite::{
     http::{HeaderMap, HeaderName, HeaderValue},
 };
 use tokio_tungstenite::{
-    connect_async_tls_with_config,
     tungstenite::{protocol::WebSocketConfig, Message},
+    WebSocketStream,
 };
 
 /// Connect over ws or wss on Tokio. Use wss for credentials.
 ///
-/// With the facade's `client` and `websocket` features enabled,
-/// run against a local WebSocket server on port 8080.
-///
-/// ```no_run
-/// # #[tokio::main(flavor = "current_thread")]
-/// # async fn main() -> Result<(), flat_rpc_websocket::ConnectError> {
-/// let handle = flat_rpc_websocket::Client::new()
-///     .header("X-Client", "notes")?
-///     .connect("ws://127.0.0.1:8080/").await?;
-/// handle.close().await;
-/// # Ok(())
-/// # }
-/// ```
 #[derive(Default)]
 pub struct Client {
     headers: HeaderMap,
+    caller: Option<flat_rpc_client::Builder>,
     roots: Option<rustls::RootCertStore>,
 }
 
@@ -45,6 +33,12 @@ impl Client {
     pub fn new() -> Self {
         Self::default()
     }
+    /// Configure caller limits, deadlines and interceptors before connecting.
+    pub fn caller(mut self, builder: flat_rpc_client::Builder) -> Self {
+        self.caller = Some(builder);
+        self
+    }
+
     /// Add an application header without overriding WebSocket negotiation.
     pub fn header(mut self, name: &str, value: &str) -> Result<Self, ConnectError> {
         let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| ConnectError)?;
@@ -82,8 +76,10 @@ impl Client {
     /// Start one background task on the current Tokio runtime.
     pub async fn connect(self, url: &str) -> Result<Connection, ConnectError> {
         let (handle, driver) = self.connect_with_driver(url).await?;
-        tokio::spawn(driver);
-        Ok(handle)
+        let task = tokio::spawn(driver);
+        Ok(handle.with_shutdown(async move {
+            let _ = task.await;
+        }))
     }
     /// Poll the returned future alongside calls. Dropping it disconnects all handles.
     pub async fn connect_with_driver(
@@ -106,9 +102,14 @@ impl Client {
             return Err(ConnectError);
         }
         request.headers_mut().extend(self.headers);
+        let (handle, mut driver) = self
+            .caller
+            .unwrap_or_else(Connection::builder)
+            .build()
+            .map_err(|_| ConnectError)?;
         let config = WebSocketConfig::default()
-            .max_message_size(Some(1 << 20))
-            .max_frame_size(Some(1 << 20));
+            .max_message_size(Some(driver.max_frame_size()))
+            .max_frame_size(Some(driver.max_frame_size()));
         let mut roots = self.roots.unwrap_or_else(rustls::RootCertStore::empty);
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         let tls = rustls::ClientConfig::builder_with_provider(
@@ -118,12 +119,31 @@ impl Client {
         .map_err(|_| ConnectError)?
         .with_root_certificates(roots)
         .with_no_client_auth();
-        let connector = tokio_tungstenite::Connector::Rustls(tls.into());
-        let (socket, _) =
-            connect_async_tls_with_config(request, Some(config), false, Some(connector))
+        let uri = request.uri();
+        let host = uri.host().ok_or(ConnectError)?.trim_matches(['[', ']']);
+        let secure = uri.scheme_str() == Some("wss");
+        let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
+        let tcp = tokio::net::TcpStream::connect((host, port))
+            .await
+            .map_err(|_| ConnectError)?;
+        let stream = if secure {
+            let name = rustls::pki_types::ServerName::try_from(host.to_owned())
+                .map_err(|_| ConnectError)?;
+            let tls = tokio_rustls::TlsConnector::from(std::sync::Arc::new(tls))
+                .connect(name, tcp)
                 .await
                 .map_err(|_| ConnectError)?;
-        let (handle, mut driver) = Connection::builder().build().map_err(|_| ConnectError)?;
+            upgrade(request, tls).await?
+        } else {
+            upgrade(request, tcp).await?
+        };
+        let socket = WebSocketStream::from_raw_socket(
+            stream,
+            tokio_tungstenite::tungstenite::protocol::Role::Client,
+            Some(config),
+        )
+        .await;
+
         let task = async move {
             let (mut writer, mut reader) = socket.split();
             let (mut outbound, mut inbound) = driver.split();
@@ -160,4 +180,63 @@ impl Client {
         };
         Ok((handle, task))
     }
+}
+
+// Tungstenite 0.30 traces the raw HTTP request, including credentials. Keep
+// its framing implementation but let Hyper perform the bounded HTTP upgrade.
+async fn upgrade(
+    mut request: hyper::Request<()>,
+    stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static,
+) -> Result<hyper_util::rt::TokioIo<hyper::upgrade::Upgraded>, ConnectError> {
+    use hyper::header::*;
+    use hyper_util::rt::TokioIo;
+    let expected = tokio_tungstenite::tungstenite::handshake::derive_accept_key(
+        request.headers()[SEC_WEBSOCKET_KEY].as_bytes(),
+    );
+    *request.uri_mut() = request
+        .uri()
+        .path_and_query()
+        .cloned()
+        .ok_or(ConnectError)?
+        .into();
+    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        .await
+        .map_err(|_| ConnectError)?;
+    let response = async move {
+        let response = sender
+            .send_request(request.map(|_| http_body_util::Empty::<hyper::body::Bytes>::new()))
+            .await
+            .map_err(|_| ConnectError)?;
+        let headers = response.headers();
+        if response.status() != hyper::StatusCode::SWITCHING_PROTOCOLS
+            || response.version() != hyper::Version::HTTP_11
+            || headers.get_all(SEC_WEBSOCKET_ACCEPT).iter().count() != 1
+            || headers
+                .get(SEC_WEBSOCKET_ACCEPT)
+                .is_none_or(|v| v != expected.as_str())
+            || headers.get_all(UPGRADE).iter().count() != 1
+            || headers
+                .get(UPGRADE)
+                .is_none_or(|v| !v.as_bytes().eq_ignore_ascii_case(b"websocket"))
+            || !headers
+                .get_all(CONNECTION)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .flat_map(|v| v.split(','))
+                .any(|v| v.trim().eq_ignore_ascii_case("upgrade"))
+            || headers.contains_key(SEC_WEBSOCKET_PROTOCOL)
+            || headers.contains_key(SEC_WEBSOCKET_EXTENSIONS)
+        {
+            return Err(ConnectError);
+        }
+        hyper::upgrade::on(response)
+            .await
+            .map(TokioIo::new)
+            .map_err(|_| ConnectError)
+    };
+    let (_, stream) = tokio::try_join!(
+        async { connection.with_upgrades().await.map_err(|_| ConnectError) },
+        response
+    )?;
+    Ok(stream)
 }

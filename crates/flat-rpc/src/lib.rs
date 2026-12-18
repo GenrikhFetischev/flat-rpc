@@ -5,6 +5,24 @@ pub use flat_rpc_core as wire;
 #[cfg(feature = "server")]
 pub use flat_rpc_server::*;
 #[cfg(feature = "websocket")]
+#[cfg_attr(
+    feature = "client",
+    doc = r#"
+With the facade's `client` and `websocket` features enabled,
+run against a local WebSocket server on port 8080.
+
+```no_run
+# #[tokio::main(flavor = "current_thread")]
+# async fn main() -> Result<(), flat_rpc::websocket::ConnectError> {
+let handle = flat_rpc::websocket::Client::new()
+    .header("X-Client", "notes")?
+    .connect("ws://127.0.0.1:8080/").await?;
+handle.close().await;
+# Ok(())
+# }
+```
+"#
+)]
 pub use flat_rpc_websocket as websocket;
 
 /// Drive both halves of a framed connection alongside the caller's future.
