@@ -55,7 +55,7 @@ impl Report {
 }
 
 impl Options {
-    pub fn run(self) -> Result<Report, String> {
+    pub fn run(self) -> Result<Report, flat_rpc_compiler::CompilerError> {
         let compiler = flat_rpc_compiler::resolve(
             self.flatc.as_deref(),
             self.cache_dir.as_deref(),
@@ -91,16 +91,16 @@ impl Options {
                 for (kind, reader, writer) in [
                     (
                         "request",
-                        &actual.request_required,
-                        &expected.request_required,
+                        &actual.request_payload,
+                        &expected.request_payload,
                     ),
                     (
                         "response",
-                        &expected.response_required,
-                        &actual.response_required,
+                        &expected.response_payload,
+                        &actual.response_payload,
                     ),
                 ] {
-                    for (table, id) in reader.difference(writer) {
+                    for (table, id) in reader.missing_requirements(writer) {
                         let message = format!(
                             "{route} {kind}: writer may omit required field {table} (id {id})"
                         );

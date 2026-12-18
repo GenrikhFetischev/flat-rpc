@@ -143,3 +143,17 @@ fn format_json_accepts_compatible_inputs() {
         true
     );
 }
+#[test]
+fn required_slots_apply_only_along_shared_paths() {
+    let child = "table Child { name:string (required); next:Child; } ";
+    let new = format!("{child}{}", BASE.replace("x:int;", "x:int; child:Child;"));
+    let result = compare(BASE, &new);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    let result = compare(&new.replace(" (required)", ""), &new);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&result.stdout).contains("required field Child"));
+}

@@ -230,7 +230,10 @@ See the [research](docs/research.md) and [implementation roadmap](ROADMAP.md).
 ## Check schema compatibility
 
 ```sh
-flat-rpc check-compatibility --previous released.fbs --current proposed.fbs --offline
+work=$(mktemp -d)
+echo 'table A {} rpc_service Echo { Ping(A):A; }' > "$work/released.fbs"
+echo 'table A { child:Child; } table Child { name:string (required); } rpc_service Echo { Ping(A):A; }' > "$work/proposed.fbs"
+cargo run -p flat-rpc-cli -- check-compatibility --previous "$work/released.fbs" --current "$work/proposed.fbs" --format json
 ```
 
 The check runs flatc conformance from the released schema to the proposed schema. Optional field additions pass. A conformance failure conservatively flags both directions. Each caller also needs a matching route and fully qualified request and response types on the opposite responder. A new method breaks calls to older responders until they upgrade. Removing a method breaks older callers. Required fields are checked in the direction each request and response travels. Either incompatibility exits with status 1.

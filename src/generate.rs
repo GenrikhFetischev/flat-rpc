@@ -54,7 +54,7 @@ struct Target {
 }
 
 impl Options {
-    pub fn run(self) -> Result<(), String> {
+    pub fn run(self) -> Result<(), flat_rpc_compiler::CompilerError> {
         let mut roles = Roles {
             rust: self.rust_role,
             typescript: self.ts_role,
@@ -98,7 +98,7 @@ impl Options {
             offline: self.offline,
             check: self.check,
         }
-        .generate_with(roles)?;
+        .generate_detailed(roles)?;
         Ok(())
     }
 }

@@ -103,8 +103,9 @@ fn main() {
             flatc,
             offline,
             cache_dir,
-        } => flat_rpc_compiler::resolve(flatc.as_deref(), cache_dir.as_deref(), offline).map(
-            |path| {
+        } => flat_rpc_compiler::resolve(flatc.as_deref(), cache_dir.as_deref(), offline)
+            .map_err(flat_rpc_compiler::CompilerError::from)
+            .map(|path| {
                 if json {
                     let path = path.display().to_string();
                     println!(
@@ -114,16 +115,10 @@ fn main() {
                 } else {
                     println!("{}", path.display());
                 }
-            },
-        ),
+            }),
     };
-    if let Err(message) = result {
+    if let Err(flat_rpc_compiler::CompilerError { id, message }) = result {
         if json {
-            let id = if message.starts_with("flatc failed for ") {
-                "flatc.schema"
-            } else {
-                "compiler.error"
-            };
             println!(
                 "{}",
                 serde_json::json!({"success":false,"diagnostics":[Diagnostic::error(id,message)]})
