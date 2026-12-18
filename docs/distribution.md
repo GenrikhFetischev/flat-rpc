@@ -1,19 +1,20 @@
 # Distribution review
 
-Reviewed 2026-12-17 for [E1](https://github.com/GenrikhFetischev/flat-rpc/issues/28). The package manifests are prepared for publication. [GitHub Release setup](publishing.md) requires registry credentials or configured trust and maintainer approval. Local publish commands bypass GitHub protections.
+Reviewed 2026-12-18 for [G0.2](https://github.com/GenrikhFetischev/flat-rpc/issues/61). The [beta](https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1) is experimental. The [release workflow run](https://github.com/GenrikhFetischev/flat-rpc/actions/runs/50281517086) failed. Independent registry checks found all eight packages at `0.1.0-beta.1`.
 
 ## Names and responsibility
 
-Genrikh Fetischev is the designated release owner. The intended account is `GenrikhFetischev` on both registries, subject to verification. The [crates.io profile](https://crates.io/users/GenrikhFetischev) resolved. The npm username remains unconfirmed. Verify the signed-in identities and actual package permissions before release. Never put tokens in this repository.
+Genrikh Fetischev is the designated release owner. Verify publisher permissions and [release approval](publishing.md) before uploading. Public reads cannot establish publishing rights.
 
-| Registry | Candidates checked | Result |
+| Registry | Published packages | Archive evidence |
 | --- | --- | --- |
-| crates.io | flat-rpc, flat-rpc-cli, flat-rpc-build, flat-rpc-compiler, flat-rpc-core, flat-rpc-server, flat-rpc-websocket | All exact names and underscore equivalents returned HTTP 404 |
-| npm | flat-rpc, flatrpc, flat_rpc, flat.rpc | All returned HTTP 404 |
+| [crates.io](https://crates.io/crates/flat-rpc/0.1.0-beta.1) | flat-rpc, flat-rpc-cli, flat-rpc-build, flat-rpc-compiler, flat-rpc-core, flat-rpc-server, flat-rpc-websocket | All seven archives record the [tag commit](https://github.com/GenrikhFetischev/flat-rpc/commit/8232c7a7b9c1a84101ce498d5230269c52958a8b) in `.cargo_vcs_info.json`. The CLI installs the `flat-rpc` executable. |
+| [npm](https://registry.npmjs.org/flat-rpc/0.1.0-beta.1) | flat-rpc | The tarball includes JavaScript caller, WebSocket, wire and verification modules, declarations and a CLI shim. Both `latest` and `next` resolved to the beta. Pin the version for reproducible installs. |
 
-These are public lookup results only. Registry policy, similar names and intervening registrations can still prevent publication. Recheck using the [crates.io API](https://crates.io/api/v1/crates/flat-rpc) and [npm registry](https://registry.npmjs.org/flat-rpc) immediately before release. Review the [Cargo publishing guide](https://doc.rust-lang.org/cargo/reference/publishing.html) and [npm naming guidelines](https://docs.npmjs.com/package-name-guidelines/).
+## Legacy gates
 
-The Rust runtime uses `flat-rpc`. The root package is `flat-rpc-cli` and installs the `flat-rpc` executable. No names have been reserved.
+- [Preview #18](https://github.com/GenrikhFetischev/flat-rpc/issues/18) remains open with all seven children closed. The beta ships the shared compiler, TypeScript caller and Rust responder. The [Notes checks](../examples/notes/check.sh) exercise schema mappings, validation, generation and CRUD. Observability tests and [performance measurements](../examples/notes/perf/README.md) supplement those fixtures. Publication alone cannot establish every [preview gate](specs/07-quality.md#preview-gates), including complete malformed-input coverage and performance budgets.
+- [Supported release #27](https://github.com/GenrikhFetischev/flat-rpc/issues/27) remains open with #28 and #29 closed. Both license files ship in every archive. The [installation rehearsal](../scripts/rehearse.sh) installs local archives and keeps a client across an additive schema change. Independent upgrades between published versions remain unverified. No stable 0.1.0 was found. The [release train](specs/07-quality.md#release-train) targets 0.2.0 for support.
 
 ## License and notice review
 
@@ -33,4 +34,4 @@ The second command reads locked Cargo metadata and writes a review bundle to `ta
 - [flatbuffers-reflection 0.1.0](https://docs.rs/crate/flatbuffers-reflection/0.1.0/source/src/lib.rs) declares Apache-2.0 and carries Google copyright and license headers. Its recorded Git revision `f9ea75f37eecf1eac87ddd709908354f33a0e92b` returned 404 upstream. Use the locked crate source for attribution and reconcile provenance before shipping a bundled compiler.
 - The npm runtime currently has no production dependencies. Generated clients import FlatBuffers separately. The examples, test tools and downloaded flatc binaries are outside this Cargo inventory. Review their licenses separately if bundling them. Keep third-party terms distinct from the project license.
 
-Local file-list checks found both license texts in all six Cargo packages and the npm runtime. Recheck the final tarballs after packaging changes. No credentials, uploads or registry changes are needed for these local checks.
+Recheck the final tarballs after packaging changes. No credentials, uploads or registry changes are needed for these local checks.

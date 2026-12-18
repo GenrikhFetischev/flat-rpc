@@ -23,6 +23,21 @@ Property-test round trips and resource bounds. Fuzz binary decoders and turn min
 - [ ] Publish reproducible commands, versions, hardware and raw results. Show deltas in CI. Set budgets after measuring run-to-run variance.
 - [ ] Ship Markdown quickstart, protocol reference, error handling, migration guide, support matrix and executable Notes CRUD examples. Keep the two-method fixture as a fast regression test. Add a documentation site once APIs settle.
 
+## Current CI coverage
+
+The [Check workflow](../../.github/workflows/check.yml) covers the [published beta roles](../distribution.md#legacy-gates) on Ubuntu with the repository Node pin. Each row includes the preceding checks.
+
+| Event | Evidence |
+| --- | --- |
+| Pull request | Rust and TypeScript tests, flatc installation and offline reuse, generation, Notes conformance, installation rehearsal and registry dry runs |
+| Push to main | Chromium WebSocket integration |
+| Nightly at 03:23 UTC | Seeded load and format benchmarks in Chromium |
+| Published release | Repeat the complete suite for the release revision via workflow_call before registry approval and uploads |
+
+Use `required` for branch protection. It runs even after upstream failures and requires explicit success from Notes, TypeScript and packaging. Run `node --test scripts/ci.test.mjs` to exercise event selection and simulate failed, cancelled, skipped and missing results.
+
+The [target matrix](08-parity.md#supported-environments-and-consumers-q86q88-q91) still needs bounded properties, more hosts and browsers, fuzzing, endurance, dependency compatibility, native installs and independent upgrades. Track recovery and registry verification in [#60](https://github.com/GenrikhFetischev/flat-rpc/issues/60).
+
 ## Release train
 
 Each row adds a gate to the previous one. Package versions are independent of wire v1.

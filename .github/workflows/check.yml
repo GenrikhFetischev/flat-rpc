@@ -1,12 +1,22 @@
 name: Check
-on: [push, pull_request, workflow_call]
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_call:
+
+permissions:
+  contents: read
+
 jobs:
   notes:
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
       - name: Verify cold install and offline cache reuse
@@ -23,20 +33,17 @@ jobs:
           test ! -e "$RUNNER_TEMP/download-attempted"
           test "$offline" = "$compiler"
           echo "FLATC=$compiler" >> "$GITHUB_ENV"
-      - run: sh examples/notes/check.sh --browser
-      - name: Run seeded load and compare performance with the reference host
-        run: sh examples/notes/perf/check.sh
-      - name: Check Rust wire fixtures
-        run: cargo test --locked -p flat-rpc-core
-      - name: Check server events with and without tracing
-        run: |
-          cargo test --locked -p flat-rpc-server --test observability
-          cargo test --locked -p flat-rpc-server --features tracing --test observability
+      - name: Run Notes checks for this event
+        run: node scripts/ci.mjs
+      - name: Check Rust runtime and wire fixtures
+        run: cargo test --locked -p flat-rpc-core -p flat-rpc -p flat-rpc-websocket -p flat-rpc-server
+      - name: Check server events with tracing
+        run: cargo test --locked -p flat-rpc-server --features tracing --test observability
   typescript:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts
@@ -46,8 +53,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts
@@ -55,4 +62,20 @@ jobs:
       - run: target/debug/flat-rpc flatc
       - run: sh scripts/rehearse.sh
       - run: cargo publish --locked --workspace --dry-run
-      - run: npm publish --workspace flat-rpc --access public --dry-run --tag "$(node scripts/release.mjs --package-channel)"
+      - run: |
+          channel=$(node scripts/release.mjs --package-channel)
+          npm publish --workspace flat-rpc --access public --dry-run --tag "$channel"
+
+  required:
+    if: always()
+    needs: [notes, typescript, packages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - run: node scripts/ci.mjs gate
+        env:
+          JOBS: ${{ toJSON(needs) }}
