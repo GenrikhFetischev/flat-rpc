@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -22,7 +22,7 @@ output='client'
       "--js", join(cwd, role), "--js-role", role, "--offline", ...options]);
   }
   for (const role of ["client", "server", "both"]) {
-    execFileSync("target/debug/flat-rpc", ["generate", schema, "--js", join(cwd, role, "rpc.js"),
+    execFileSync("target/debug/flat-rpc", ["generate", role === "server" ? binary : schema, "--js", join(cwd, role, "rpc.js"),
       "--js-role", role, "--check", ...options]);
   }
   cpSync("tests/services", join(cwd, "services"), { recursive: true });
@@ -30,6 +30,11 @@ output='client'
   writeFileSync(entry, 'include "services/notes.fbs";\n');
   execFileSync("target/debug/flat-rpc", ["generate", entry, "--js", join(cwd, "imports"),
     "--js-role", "both", "--offline", ...options]);
+  // Equivalent payloads still have different input provenance.
+  const differentInput = spawnSync("target/debug/flat-rpc", ["generate", schema,
+    "--js", join(cwd, "server"), "--js-role", "server", "--check", ...options], { encoding: "utf8" });
+  assert.notEqual(differentInput.status, 0);
+  assert.match(differentInput.stderr, /flat-rpc-rpc\.js\.json/);
   const mixed = ["generate", schema, "--ts", join(cwd, "source"),
     "--js", join(cwd, "custom/.bindings.js"), "--js-role", "both", ...options];
   execFileSync("target/debug/flat-rpc", [...mixed, "--offline"]);
@@ -37,6 +42,12 @@ output='client'
   const check = spawnSync("target/debug/flat-rpc", [...mixed, "--check"], { encoding: "utf8" });
   assert.notEqual(check.status, 0);
   assert.match(check.stderr, /bindings\.d\.ts/);
+  const edited = join(cwd, "custom/.bindings.d.ts");
+  const conflict = spawnSync("target/debug/flat-rpc", [...mixed, "--offline"], { encoding: "utf8" });
+  assert.notEqual(conflict.status, 0);
+  assert.match(conflict.stderr, /bindings\.d\.ts/);
+  assert.equal(readFileSync(edited, "utf8"), "stale");
+  rmSync(edited);
   execFileSync("target/debug/flat-rpc", [...mixed, "--offline"]);
   writeFileSync(join(cwd, "package.json"), '{"type":"module"}');
   cpSync("node_modules/flatbuffers", join(cwd, "node_modules/flatbuffers"), { recursive: true });
