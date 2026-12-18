@@ -173,6 +173,7 @@ impl Generation {
         let work = tempfile::tempdir().map_err(|e| e.to_string())?;
         let mut sources = vec![schema.clone()];
         let mut outputs = Files::new();
+        let mut obsolete = BTreeSet::new();
         let mut compiler = None;
         let binary = match schema.extension().and_then(|s| s.to_str()) {
             Some("bfbs") => schema.clone(),
@@ -225,8 +226,8 @@ impl Generation {
                 return Err(format!("{flag} expects a directory or .{ext} file").into());
             };
             let destination = adapter.clone();
-let mut bindings=Files::new();
-let mut staged = Files::new();
+            let mut bindings = Files::new();
+            let mut staged = Files::new();
             let files = if js {
                 adapter = js_source
                     .join(adapter.file_name().unwrap())
@@ -364,12 +365,21 @@ let mut staged = Files::new();
                 }
                 collect(&emitted, dest, &mut bindings).map_err(|e| e.to_string())?;
             }
-            manifest::stage(&destination,&schema,&sources,&mut bindings)?;
-for (path,data) in bindings {
- if outputs.insert(path.clone(),data).is_some(){ return Err(format!("conflicting output {}",path.display()).into()); }
-}
+            manifest::stage(
+                &destination,
+                &schema,
+                &sources,
+                &mut bindings,
+                &mut obsolete,
+                self.check,
+            )?;
+            for (path, data) in bindings {
+                if outputs.insert(path.clone(), data).is_some() {
+                    return Err(format!("conflicting output {}", path.display()).into());
+                }
+            }
         }
-        publish(outputs, self.check)?;
+        publish(outputs, obsolete, self.check)?;
         sources.sort();
         sources.dedup();
         Ok(sources)
@@ -378,10 +388,10 @@ for (path,data) in bindings {
 
 // Resolve existing links before processing "..". Missing directories may
 // still be traversed during create_dir_all, so keep those as required paths.
-fn validate_outputs(files: &Files) -> io::Result<()> {
+fn validate_outputs<'a>(files: impl Iterator<Item = &'a PathBuf>) -> io::Result<()> {
     let mut outputs = BTreeSet::new();
     let mut directories = BTreeSet::new();
-    for path in files.keys() {
+    for path in files {
         let mut resolved = PathBuf::new();
         let absolute = std::path::absolute(path)?;
         let mut components = absolute.components().peekable();
@@ -430,10 +440,30 @@ fn validate_outputs(files: &Files) -> io::Result<()> {
     Ok(())
 }
 
-fn publish(files: Files, check: bool) -> Result<(), String> {
-    validate_outputs(&files).map_err(|e| e.to_string())?;
+fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
+    use io::Write;
+    let parent = path.parent().unwrap();
+    fs::create_dir_all(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(contents)?;
+    temporary.persist(path)?;
+    Ok(())
+}
+
+fn publish(files: Files, obsolete: BTreeSet<PathBuf>, check: bool) -> Result<(), String> {
+    validate_outputs(files.keys().chain(obsolete.iter())).map_err(|e| e.to_string())?;
     let mut stale = Vec::new();
-    for (path, contents) in files {
+    for path in &obsolete {
+        if check {
+            stale.push(path.display().to_string());
+        } else {
+            fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    // Record ownership only after the bindings are on disk.
+    let mut ordered: Vec<_> = files.into_iter().collect();
+    ordered.sort_by_key(|(path, _)| path.extension().is_some_and(|ext| ext == "json"));
+    for (path, contents) in ordered {
         match fs::read(&path) {
             Ok(existing) if existing == contents => continue,
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
@@ -444,9 +474,7 @@ fn publish(files: Files, check: bool) -> Result<(), String> {
         if check {
             stale.push(path.display().to_string());
         } else {
-            fs::create_dir_all(path.parent().unwrap())
-                .and_then(|_| fs::write(&path, contents))
-                .map_err(|e| format!("{}: {e}", path.display()))?;
+            replace_file(&path, &contents).map_err(|e| format!("{}: {e}", path.display()))?;
         }
     }
     if stale.is_empty() {

@@ -212,7 +212,9 @@ The current in-memory responder has no handler timeout or disconnect cancellatio
 
 With `--ts-role both`, import from `rpc-client.js` or `rpc-server.js` to load a single role. They share `rpc-contracts.ts` and the payload bindings. The `rpc.ts` entry point re-exports both roles.
 
-For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. It checks files expected from the current schema only, so it cannot identify obsolete files left by removed tables. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.
+For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. Commit the hidden `.flat-rpc-<adapter>.json` alongside each adapter to check obsolete paths too. For older trees run generation once to create missing manifests before enabling the check.
+
+Generation records the compiler version and SHA-256 hashes of schema inputs and outputs. Regenerating the same adapter removes obsolete files only when their hashes still match. A differing untracked file or a manual edit stops publication. Move your changes aside before retrying. Keep output directories free of symlinks. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.
 
 ### JavaScript modules
 
