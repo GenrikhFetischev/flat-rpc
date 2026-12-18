@@ -39,6 +39,8 @@ jobs:
         run: cargo test --locked -p flat-rpc-core -p flat-rpc -p flat-rpc-websocket -p flat-rpc-server
       - name: Check server events with tracing
         run: cargo test --locked -p flat-rpc-server --features tracing --test observability
+      - name: Check Rust caller and cancellation tokens
+        run: cargo test --locked -p flat-rpc-client --all-features
   typescript:
     runs-on: ubuntu-24.04
     steps:

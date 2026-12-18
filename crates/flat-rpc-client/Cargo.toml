@@ -1,0 +1,18 @@
+[package]
+name = "flat-rpc-client"
+version = "0.1.0-beta.1"
+edition = "2021"
+description = "Transport-independent unary flat-rpc caller"
+repository = "https://github.com/GenrikhFetischev/flat-rpc"
+publish = ["crates-io"]
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+flat-rpc-core = { version = "=0.1.0-beta.1", path = "../flat-rpc-core" }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+futures-timer = "3"
+tokio = { version = "1", features = ["sync"] }
+tokio-util = { version = "0.7", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros","time","test-util"] }

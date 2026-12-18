@@ -24,6 +24,6 @@ toml = { version = "1.2.3", default-features = false, features = ["parse", "serd
 tempfile = "3.27.0"
 
 [workspace]
-members = ["crates/flat-rpc", "crates/flat-rpc-build", "crates/flat-rpc-compiler", "crates/flat-rpc-core", "crates/flat-rpc-server", "crates/flat-rpc-websocket"]
+members = ["crates/flat-rpc-client", "crates/flat-rpc", "crates/flat-rpc-build", "crates/flat-rpc-compiler", "crates/flat-rpc-core", "crates/flat-rpc-server", "crates/flat-rpc-websocket"]
 exclude = ["examples/notes"]
 resolver = "2"
