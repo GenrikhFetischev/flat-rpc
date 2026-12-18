@@ -337,3 +337,31 @@ fn nested_adapter_collision_is_rejected_before_publication() {
     assert!(!result.status.success());
     assert!(!dir.join("out").exists());
 }
+
+#[test]
+fn aliased_adapter_collision_leaves_no_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let schema = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/notes/schema.fbs");
+    ok(
+        Command::new(flat_rpc_compiler::resolve(None, None, true).unwrap())
+            .args(["-b", "--schema", "--bfbs-builtins", "-o"])
+            .arg(dir)
+            .arg(schema)
+            .output()
+            .unwrap(),
+    );
+    fs::create_dir(dir.join("z")).unwrap();
+    let check = |ts| {
+        let result = generate(dir, &["schema.bfbs", "--rust", "a.rs", "--ts", ts]);
+        assert!(!result.status.success());
+        assert!(!dir.join("a.rs").exists());
+    };
+    check("z/../a.rs/b.ts");
+    #[cfg(unix)]
+    {
+        fs::create_dir(dir.join("nested")).unwrap();
+        std::os::unix::fs::symlink("../z", dir.join("nested/link")).unwrap();
+        check("nested/link/../a.rs/b.ts");
+    }
+}

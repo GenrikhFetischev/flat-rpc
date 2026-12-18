@@ -1,6 +1,6 @@
 use crate::{binary_schema, resolve, Language};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     process::Command,
@@ -98,18 +98,26 @@ impl Generation {
     }
 
     pub fn generate_with(&self, roles: Roles) -> Result<Vec<PathBuf>, String> {
-        for (language, output, role, supported) in [
-            ("Rust", &self.rust, roles.rust, Some(Role::Server)),
+        for (language, output, role, default, supported) in [
+            (
+                "Rust",
+                &self.rust,
+                roles.rust,
+                Role::Server,
+                Some(Role::Server),
+            ),
             (
                 "TypeScript",
                 &self.typescript,
                 roles.typescript,
+                Role::Client,
                 Some(Role::Client),
             ),
             (
                 "JavaScript",
                 &roles.javascript_output,
                 roles.javascript,
+                Role::Client,
                 None,
             ),
         ] {
@@ -119,7 +127,7 @@ impl Generation {
                 }
                 continue;
             }
-            let selected = role.or(supported).unwrap_or(Role::Client);
+            let selected = role.unwrap_or(default);
             if Some(selected) != supported {
                 return Err(format!("{language} {selected:?} generation is unavailable"));
             }
@@ -205,24 +213,62 @@ impl Generation {
     }
 }
 
-fn publish(files: Files, check: bool) -> Result<(), String> {
+// Resolve existing links before processing "..". Missing directories may
+// still be traversed during create_dir_all, so keep those as required paths.
+fn validate_outputs(files: &Files) -> io::Result<()> {
+    let mut outputs = BTreeSet::new();
+    let mut directories = BTreeSet::new();
     for path in files.keys() {
-        if path.is_dir() {
-            return Err(format!(
-                "output conflicts with directory {}",
-                path.display()
-            ));
-        }
-        for parent in path.ancestors().skip(1) {
-            if files.contains_key(parent) || parent.is_file() {
-                return Err(format!(
-                    "output {} conflicts with file {}",
-                    path.display(),
-                    parent.display()
-                ));
+        let mut resolved = PathBuf::new();
+        let absolute = std::path::absolute(path)?;
+        let mut components = absolute.components().peekable();
+        while let Some(component) = components.next() {
+            if component == std::path::Component::ParentDir {
+                resolved.pop();
+                continue;
+            }
+            resolved.push(component);
+            if !matches!(component, std::path::Component::Normal(_)) {
+                continue;
+            }
+            match resolved.canonicalize() {
+                Ok(existing) => resolved = existing,
+                Err(e) if e.kind() == io::ErrorKind::NotFound && !resolved.is_symlink() => {}
+                Err(e) => {
+                    return Err(io::Error::new(
+                        e.kind(),
+                        format!("{}: {e}", resolved.display()),
+                    ))
+                }
+            }
+            if components.peek().is_some() {
+                if resolved.is_file() {
+                    return Err(io::Error::other(format!(
+                        "output directory conflicts with file {}",
+                        resolved.display()
+                    )));
+                }
+                directories.insert(resolved.clone());
             }
         }
+        if resolved.is_dir() || !outputs.insert(resolved.clone()) {
+            return Err(io::Error::other(format!(
+                "conflicting output {}",
+                path.display()
+            )));
+        }
     }
+    if let Some(path) = outputs.intersection(&directories).next() {
+        return Err(io::Error::other(format!(
+            "output conflicts with directory {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn publish(files: Files, check: bool) -> Result<(), String> {
+    validate_outputs(&files).map_err(|e| e.to_string())?;
     let mut stale = Vec::new();
     for (path, contents) in files {
         match fs::read(&path) {
