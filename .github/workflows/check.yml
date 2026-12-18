@@ -52,6 +52,12 @@ jobs:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Test packed runtime in each JavaScript host
+        run: |
+          npm ci --ignore-scripts --prefix packages/flat-rpc/test/workers
+          packages/flat-rpc/test/workers/node_modules/.bin/playwright install --with-deps --only-shell chromium
+          npm install --prefix "$RUNNER_TEMP/hosts" bun@1.4.5 deno@2.9.9
+          PATH="$RUNNER_TEMP/hosts/node_modules/.bin:$PATH" npm run test:packed -w flat-rpc
       - run: node --test scripts/*.test.mjs
   packages:
     runs-on: ubuntu-24.04
