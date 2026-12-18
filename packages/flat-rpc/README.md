@@ -90,6 +90,38 @@ unsettled observer callbacks together (default 1,024 per instance).
 Excess notifications increment `stats().droppedEvents`. A successful
 handler whose reply exceeds the available write budget counts as failed.
 
+## Deno WebSocket hosting
+
+Run this example with `deno run --allow-net=127.0.0.1 example.mjs` in a
+project with the package installed. Register your services before serving.
+
+```js
+import { createServer } from "flat-rpc/server";
+import { createUpgradeHandler } from "flat-rpc/deno";
+
+const rpc = createServer();
+const upgrade = createUpgradeHandler(rpc, {
+  origins: ["https://example.org"],
+  allowMissingOrigin: true,
+});
+Deno.serve({ hostname: "127.0.0.1", port: 8080 }, request =>
+  new URL(request.url).pathname === "/rpc" ? upgrade(request) : new Response("OK")
+);
+```
+
+Return the upgrade response directly. The host owns TLS and authorization.
+Origin matching is exact. Decide separately whether to accept missing Origin.
+For identity, supply `authenticate(request)` and return handler state or
+`null` to deny access. Browsers cannot set arbitrary WebSocket headers.
+Throws and timeouts (5 seconds by default) reject the handshake. Unsettled
+checks count toward the handler's limit of 1024 pending authentications.
+
+Deno controls compression and assembles messages before the responder checks
+the decoded frame limit (1 MiB by default). Text closes the socket with code
+4003. Reply admission includes WebSocket `bufferedAmount` alongside queued
+framework bytes. OS buffers and peer consumption are invisible. Run
+`npm run test:deno` from the package directory for native loopback tests.
+
 ## Node.js WebSocket hosting
 
 Install the optional peer with `npm install ws@^8.23.3`. Run this ESM example with
