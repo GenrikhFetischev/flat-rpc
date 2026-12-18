@@ -1,6 +1,6 @@
 [package]
 name = "flat-rpc-core"
-version = "0.1.0-beta.1"
+version = "0.2.0-alpha.1"
 edition = "2021"
 description = "Binary framing for flat-rpc"
 repository = "https://github.com/GenrikhFetischev/flat-rpc"
