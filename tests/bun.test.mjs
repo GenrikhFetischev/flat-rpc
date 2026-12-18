@@ -22,13 +22,14 @@ test("rejects missing and disallowed origins before authentication and denied id
 });
 
 test("dropped writes disconnect and clean up exactly once", async () => {
+  const done = Promise.withResolvers();
   let closed = 0, disconnected = 0;
-  const server = createServer({ onDisconnect() { disconnected++; } });
+  const server = createServer({ onDisconnect() { disconnected++; done.resolve(); } });
   const { websocket } = createBunAdapter(server, options);
   const socket = { data: {}, send() { return 0; }, close() { closed++; } };
   websocket.open(socket);
   websocket.message(socket, frame(1));
-  await Bun.sleep(1);
+  await done.promise;
   expect(closed).toBe(1);
   websocket.close(socket);
   expect(disconnected).toBe(1);
@@ -38,17 +39,31 @@ test("dropped writes disconnect and clean up exactly once", async () => {
 const frame = id => encode({ kind: "request", route: "S.a", id, body: new Uint8Array() });
 
 test("drain releases the next reply without repeating the accepted frame", async () => {
-  const server = createServer();
+  // Each unknown-method reply is 52 bytes.
+  const server = createServer({ maxBufferedBytes: 104 });
   const { websocket } = createBunAdapter(server, options);
   const sent = [];
-  const socket = { data: {}, send(bytes) { sent.push(bytes); return -1; }, close() {} };
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const socket = {
+    data: {},
+    getBufferedAmount() { return sent.at(-1)?.length ?? 0; },
+    send(bytes) {
+      sent.push(bytes);
+      first.resolve();
+      if (sent.length === 2) second.resolve();
+      return -1;
+    },
+    close() { second.resolve(); },
+  };
   websocket.open(socket);
   websocket.message(socket, frame(1));
+  await first.promise;
   websocket.message(socket, frame(2));
-  await Bun.sleep(1);
+  await new Promise(setImmediate);
+  expect(server.stats().bufferedBytes).toBe(104);
   expect(sent.length).toBe(1);
   websocket.drain(socket);
-  await Bun.sleep(1);
+  await second.promise;
   expect(sent.map(bytes => decode(bytes).id)).toEqual([1, 2]);
   websocket.close(socket);
   websocket.drain(socket);
@@ -88,5 +103,32 @@ test("one Bun handler serves Notes with independent connection identities", asyn
     await server.shutdown();
     host.stop(true);
   }
+  expect(server.stats().connections).toBe(0);
+});
+
+test("the first request waits for the connection hook", async () => {
+  const ready = Promise.withResolvers(), sent = Promise.withResolvers();
+  const server = createServer({ onConnect: () => ready.promise });
+  const { websocket } = createBunAdapter(server, options);
+  const socket = {
+    data: {},
+    send(bytes) { sent.resolve(decode(bytes).id); return bytes.length; },
+    close() { sent.resolve(null); },
+  };
+  websocket.open(socket);
+  websocket.message(socket, frame(1));
+  ready.resolve();
+  expect(await sent.promise).toBe(1);
+  websocket.close(socket);
+});
+
+test("opt-in compression still limits decoded frames", () => {
+  const server = createServer({ maxFrameBytes: 16 });
+  expect(createBunAdapter(server, options).websocket.perMessageDeflate).toBe(false);
+  const { websocket } = createBunAdapter(server, { ...options, perMessageDeflate: true });
+  expect(websocket.perMessageDeflate).toBe(true);
+  const socket = { data: {}, close() {} };
+  websocket.open(socket);
+  websocket.message(socket, new Uint8Array(websocket.maxPayloadLength + 1));
   expect(server.stats().connections).toBe(0);
 });
