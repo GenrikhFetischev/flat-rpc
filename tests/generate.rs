@@ -433,3 +433,13 @@ fn rust_name_conflicts_stop_before_publishing_payloads() {
         assert!(!dir.join("out").exists());
     }
 }
+
+#[test]
+fn generation_manifest_tracks_inputs_and_bindings() {
+ let temp=tempfile::tempdir().unwrap();
+ let dir=temp.path();
+ fs::write(dir.join("schema.fbs"),include_str!("../examples/notes/schema.fbs")).unwrap();
+ ok(generate(dir,&["schema.fbs","--rust","out"]));
+ let manifest=fs::read_to_string(dir.join("out/.flat-rpc-rpc.rs.json")).unwrap();
+ assert!(manifest.contains("schema.fbs") && manifest.contains("rpc.rs") && manifest.contains(env!("CARGO_PKG_VERSION")));
+}

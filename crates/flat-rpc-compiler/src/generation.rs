@@ -1,3 +1,4 @@
+mod manifest;
 use crate::{binary_schema, resolve, Language};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -223,7 +224,9 @@ impl Generation {
             } else {
                 return Err(format!("{flag} expects a directory or .{ext} file").into());
             };
-            let mut staged = Files::new();
+            let destination = adapter.clone();
+let mut bindings=Files::new();
+let mut staged = Files::new();
             let files = if js {
                 adapter = js_source
                     .join(adapter.file_name().unwrap())
@@ -236,7 +239,7 @@ impl Generation {
                 }
                 &mut staged
             } else {
-                &mut outputs
+                &mut bindings
             };
             if let Some(flatc) = &compiler {
                 let stage = work.path().join(ext);
@@ -332,8 +335,12 @@ impl Generation {
                     self.cache_dir.as_deref(),
                     self.offline || self.check,
                 )?;
-                collect(&work.path().join("esm"), dest, &mut outputs).map_err(|e| e.to_string())?;
+                collect(&work.path().join("esm"), dest, &mut bindings).map_err(|e| e.to_string())?;
             }
+            manifest::stage(&destination,&schema,&sources,&mut bindings)?;
+for (path,data) in bindings {
+ if outputs.insert(path.clone(),data).is_some(){ return Err(format!("conflicting output {}",path.display()).into()); }
+}
         }
         publish(outputs, self.check)?;
         sources.sort();
