@@ -104,21 +104,21 @@ impl Generation {
                 &self.rust,
                 roles.rust,
                 Role::Server,
-                Some(Role::Server),
+                &[Role::Server][..],
             ),
             (
                 "TypeScript",
                 &self.typescript,
                 roles.typescript,
                 Role::Client,
-                Some(Role::Client),
+                &[Role::Client, Role::Server, Role::Both],
             ),
             (
                 "JavaScript",
                 &roles.javascript_output,
                 roles.javascript,
                 Role::Client,
-                None,
+                &[],
             ),
         ] {
             if output.is_none() {
@@ -128,7 +128,7 @@ impl Generation {
                 continue;
             }
             let selected = role.unwrap_or(default);
-            if Some(selected) != supported {
+            if !supported.contains(&selected) {
                 return Err(format!("{language} {selected:?} generation is unavailable"));
             }
         }
@@ -184,7 +184,6 @@ impl Generation {
             } else {
                 return Err(format!("{flag} expects a directory or .{ext} file"));
             };
-            let code = binary_schema::render(&model, language);
             if let Some(flatc) = &compiler {
                 let stage = work.path().join(ext);
                 run(
@@ -197,8 +196,40 @@ impl Generation {
                     .map_err(|e| e.to_string())?;
             }
             if directory && language == Language::TypeScript && files.contains_key(&adapter) {
-                adapter = target.join("rpc-client.ts");
+                adapter = target.join(match roles.typescript.unwrap_or(Role::Client) {
+                    Role::Client => "rpc-client.ts",
+                    Role::Server => "rpc-server.ts",
+                    Role::Both => "rpc-index.ts",
+                });
             }
+            use binary_schema::typescript;
+            let code = match (language, roles.typescript) {
+                (Language::TypeScript, Some(Role::Server)) => typescript::server(&model, None)?,
+                (Language::TypeScript, Some(Role::Both)) => {
+                    let stem = adapter
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .ok_or("invalid TypeScript output name")?;
+                    if !stem
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                    {
+                        return Err("unsupported TypeScript module name".into());
+                    }
+                    for (suffix, source) in [
+                        ("contracts", typescript::contracts(&model)),
+                        ("client", typescript::generate(&model, Some(stem))),
+                        ("server", typescript::server(&model, Some(stem))?),
+                    ] {
+                        let path = adapter.with_file_name(format!("{stem}-{suffix}.ts"));
+                        if files.insert(path.clone(), source.into_bytes()).is_some() {
+                            return Err(format!("conflicting output {}", path.display()));
+                        }
+                    }
+                    format!("export * from \"./{stem}-client.js\";\nexport * from \"./{stem}-server.js\";\n")
+                }
+                _ => binary_schema::render(&model, language),
+            };
             if files.insert(adapter.clone(), code.into_bytes()).is_some() {
                 return Err(format!(
                     "adapter conflicts with flatc output {}",

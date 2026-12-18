@@ -1,0 +1,3 @@
+type Plain<T> = T extends Uint8Array ? string :
+  T extends (infer Item)[] ? Plain<Item>[] :
+  T extends object ? { [K in keyof T as K extends "pack" ? never : K]: Plain<T[K]> } : T;

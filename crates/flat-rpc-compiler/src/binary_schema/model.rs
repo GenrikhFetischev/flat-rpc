@@ -37,6 +37,12 @@ pub struct Field {
     pub optional: bool,
 }
 
+pub(super) fn service_stem(name: &str) -> &str {
+    name.strip_suffix("Service")
+        .filter(|base| !base.is_empty())
+        .unwrap_or(name)
+}
+
 pub struct Service {
     pub qualified_name: String,
     pub name: String,
@@ -296,11 +302,7 @@ pub fn resolve(bytes: &[u8]) -> Result<Model, String> {
         }
         let name = full.rsplit('.').next().unwrap();
         let constructor_stem = name.to_case(Case::Snake);
-        let client = name
-            .strip_suffix("Service")
-            .filter(|base| !base.is_empty())
-            .unwrap_or(name)
-            .to_case(Case::Camel);
+        let client = service_stem(name).to_case(Case::Camel);
         if !full.split('.').all(ident)
             || !rust_ident(name)
             || !ident(&client)

@@ -2,7 +2,7 @@
 mod layout;
 mod model;
 pub(crate) use model::resolve;
-mod typescript;
+pub(crate) mod typescript;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Language {
@@ -25,7 +25,7 @@ pub fn generate(bytes: &[u8], language: Language) -> Result<String, String> {
 
 pub(crate) fn render(model: &model::Model, language: Language) -> String {
     if language == Language::TypeScript {
-        return typescript::generate(model);
+        return typescript::generate(model, None);
     }
     let mut out = "pub use ::flat_rpc_server::Failure as RpcError;\n".to_string();
     let layout = layout::Layout::new(&model.inputs);

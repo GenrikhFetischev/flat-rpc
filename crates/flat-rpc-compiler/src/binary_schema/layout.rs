@@ -93,8 +93,12 @@ impl<'a> Layout<'a> {
         out.push_str("];\n");
     }
 
-    pub fn typescript(&self, out: &mut String) {
-        out.push_str("import { verifyResponse, type Layout } from \"flat-rpc/verify\";\nconst responses: Layout = [\n");
+    pub fn typescript(&self, out: &mut String, role: super::typescript::CodecRole) {
+        if role == super::typescript::CodecRole::Responder {
+            out.push_str("import { verifyRequest, type Layout } from \"flat-rpc/verify\";\nconst requests: Layout = [\n");
+        } else {
+            out.push_str("import { verifyResponse, type Layout } from \"flat-rpc/verify\";\nconst responses: Layout = [\n");
+        }
         for record in self.records.values() {
             writeln!(
                 out,
