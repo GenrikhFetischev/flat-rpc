@@ -1,5 +1,7 @@
 # flat-rpc
 
+[Documentation](https://genrikhfetischev.github.io/flat-rpc/) · [Build your first RPC](https://genrikhfetischev.github.io/flat-rpc/tutorial.html)
+
 Generate a typed TypeScript client and async Rust handlers from FlatBuffers services. Experimental unary RPC. The [notes example](examples/notes/schema.fbs) routes two operations with the same request table by their fully qualified method names.
 
 Start with the [Notes CRUD quickstart](examples/notes/QUICKSTART.md) to run two browser sessions and add a method in a scratch schema.
