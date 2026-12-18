@@ -143,7 +143,7 @@ impl Client {
         ),
         ConnectError,
     > {
-        let (handle, mut driver, recovery) = self
+        let (handle, driver, recovery) = self
             .caller
             .unwrap_or_else(Connection::builder)
             .build_with_recovery()
@@ -185,7 +185,17 @@ impl Client {
             .await
             .inspect_err(|_| notify(Lifecycle::Closed(Loss::Handshake)))?;
         notify(Lifecycle::Open);
+        // The driver must retire calls before the final observation, even if never polled.
+        let session = (
+            driver,
+            LifecycleGuard {
+                notify,
+                reason: Loss::Local,
+            },
+        );
         let task = async move {
+            let (mut driver, mut guard) = session;
+            let notify = &guard.notify;
             let reason = 'session: loop {
                 let mut reason = drive(stream, driver, self.heartbeat, &recovery).await;
                 if matches!(reason, Loss::Local | Loss::Protocol) {
@@ -225,10 +235,20 @@ impl Client {
                 }
                 break reason;
             };
-            notify(Lifecycle::Closing);
-            notify(Lifecycle::Closed(reason));
+            guard.reason = reason;
         };
         Ok((handle, task))
+    }
+}
+
+struct LifecycleGuard<F: Fn(Lifecycle)> {
+    notify: F,
+    reason: Loss,
+}
+impl<F: Fn(Lifecycle)> Drop for LifecycleGuard<F> {
+    fn drop(&mut self) {
+        (self.notify)(Lifecycle::Closing);
+        (self.notify)(Lifecycle::Closed(self.reason));
     }
 }
 

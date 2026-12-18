@@ -6,15 +6,10 @@ See the [Notes listener](../../examples/notes/examples/websocket.rs) for the loo
 
 ## Tokio caller recovery
 
-With the client feature, configure the adapter before passing its connection to generated bindings.
+Run the [loopback example](examples/recovery.rs) from the repository root. The peer drops the first socket and checks that the next handshake carries a fresh demonstration token. Expect two Open events separated by Backoff and Connecting, then Closing and Closed.
 
-```rust
-let connection = flat_rpc_websocket::Client::new()
-    .authorization(|| Ok(format!("Bearer {}", current_token())))
-    .observe(|event| println!("{event:?}"))
-    .heartbeat(std::time::Duration::from_secs(30))?
-    .reconnect(3)
-    .connect("wss://example.org/rpc").await?;
+```sh
+cargo run --locked -p flat-rpc-websocket --features client --example recovery
 ```
 
 Supply a nonblocking token lookup and observer. The provider runs for every handshake. Events report an initial attempt of zero, then numbered retries with delays and sanitized reasons. An initial failure returns an error immediately. After a loss, retry delays range from half the ceiling to the ceiling, starting at 250 ms and doubling up to 30 seconds. Protocol violations are terminal. Each retry handshake has a 10-second deadline. A successful handshake resets the retry count. Closing the handle interrupts retries. Native Ping requires a matching Pong by the next interval. Both heartbeat and recovery default to off.

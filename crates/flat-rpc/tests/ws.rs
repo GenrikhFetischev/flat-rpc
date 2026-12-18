@@ -1,6 +1,6 @@
 #![cfg(all(feature = "client", feature = "websocket"))]
 use flat_rpc::{
-    websocket::Client,
+    websocket::{Client, Lifecycle, Loss},
     wire::{Frame, Kind, DEFAULT_LIMIT},
 };
 use futures_util::{SinkExt, StreamExt};
@@ -275,10 +275,9 @@ async fn rejects_invalid_or_unrequested_upgrade_options() {
 
 #[tokio::test]
 async fn observes_sanitized_default_close() {
-    use flat_rpc::websocket::{Lifecycle, Loss};
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let (client, mut rx) = observed_client();
     let peer = tokio::spawn(async move {
         let mut ws = accept_async(listener.accept().await.unwrap().0)
             .await
@@ -290,11 +289,7 @@ async fn observes_sanitized_default_close() {
         .await
         .unwrap();
     });
-    let c = Client::new()
-        .observe(move |event| tx.send(event).unwrap())
-        .connect(&url)
-        .await
-        .unwrap();
+    let c = client.connect(&url).await.unwrap();
     peer.await.unwrap();
     for event in [
         Lifecycle::Connecting(0),
@@ -309,7 +304,6 @@ async fn observes_sanitized_default_close() {
 
 #[tokio::test]
 async fn committed_call_is_never_replayed() {
-    use flat_rpc::websocket::Lifecycle;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
     let peer = tokio::spawn(async move {
@@ -339,13 +333,8 @@ async fn committed_call_is_never_replayed() {
             }
         }
     });
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let c = Client::new()
-        .observe(move |event| tx.send(event).unwrap())
-        .reconnect(1)
-        .connect(&url)
-        .await
-        .unwrap();
+    let (client, mut rx) = observed_client();
+    let c = client.reconnect(1).connect(&url).await.unwrap();
     let fresh = c.typed_call("S.a", vec![2], Ok);
     assert_eq!(
         c.call("S.a", &[1]).await,
@@ -372,7 +361,6 @@ async fn committed_call_is_never_replayed() {
 
 #[tokio::test]
 async fn credentials_refreshed_until_retry_limit_or_close() {
-    use flat_rpc::websocket::{Lifecycle, Loss};
     use tokio_tungstenite::{
         accept_hdr_async,
         tungstenite::handshake::server::{Request, Response},
@@ -400,10 +388,9 @@ async fn credentials_refreshed_until_retry_limit_or_close() {
                 assert_eq!(result.is_ok(), i == 0);
             }
         });
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (client, mut rx) = observed_client();
         let mut count = 0;
-        let c = Client::new()
-            .observe(move |event| tx.send(event).unwrap())
+        let c = client
             .reconnect(2)
             .authorization(move || {
                 let value = format!("Bearer {count}");
@@ -442,15 +429,11 @@ async fn credentials_refreshed_until_retry_limit_or_close() {
 
 #[tokio::test]
 async fn native_heartbeat_requires_pong() {
-    use flat_rpc::websocket::{Lifecycle, Loss};
     use std::time::Duration;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let client = Client::new()
-        .observe(move |event| tx.send(event).unwrap())
-        .heartbeat(Duration::from_millis(100))
-        .unwrap();
+    let (client, mut rx) = observed_client();
+    let client = client.heartbeat(Duration::from_millis(100)).unwrap();
     let (c, ws) = tokio::join!(client.connect(&url), async {
         accept_async(listener.accept().await.unwrap().0)
             .await
@@ -471,15 +454,12 @@ async fn native_heartbeat_requires_pong() {
 
 #[tokio::test]
 async fn protocol_violations_are_terminal_even_with_recovery() {
-    use flat_rpc::websocket::{Lifecycle, Loss};
     use tokio::io::AsyncWriteExt;
     for invalid in [false, true] {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let client = Client::new()
-            .observe(move |event| tx.send(event).unwrap())
-            .reconnect(3);
+        let (client, mut rx) = observed_client();
+        let client = client.reconnect(3);
         let (c, mut ws) = tokio::join!(client.connect(&url), async {
             accept_async(listener.accept().await.unwrap().0)
                 .await
@@ -501,5 +481,44 @@ async fn protocol_violations_are_terminal_even_with_recovery() {
             assert_eq!(rx.recv().await, Some(event));
         }
         assert!(!c.is_connected());
+    }
+}
+
+fn observed_client() -> (Client, tokio::sync::mpsc::UnboundedReceiver<Lifecycle>) {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    (
+        Client::new().observe(move |event| tx.send(event).unwrap()),
+        rx,
+    )
+}
+
+#[tokio::test]
+async fn dropping_custom_driver_observes_one_shutdown() {
+    for poll in [false, true] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (client, mut rx) = observed_client();
+        let (connected, peer) =
+            tokio::join!(client.reconnect(1).connect_with_driver(&url), async {
+                accept_async(listener.accept().await.unwrap().0)
+                    .await
+                    .unwrap()
+            });
+        let (c, driver) = connected.unwrap();
+        let mut driver = Box::pin(driver);
+        assert_eq!(rx.recv().await, Some(Lifecycle::Connecting(0)));
+        assert_eq!(rx.recv().await, Some(Lifecycle::Open));
+        if poll {
+            drop(peer);
+            tokio::select! {
+                ()=&mut driver=>panic!("expected backoff"),
+                event=rx.recv()=>assert!(matches!(event,Some(Lifecycle::Backoff{..}))),
+            }
+        }
+        drop(driver);
+        assert!(!c.is_connected());
+        assert_eq!(rx.recv().await, Some(Lifecycle::Closing));
+        assert_eq!(rx.recv().await, Some(Lifecycle::Closed(Loss::Local)));
+        assert_eq!(rx.recv().await, None);
     }
 }
