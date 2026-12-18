@@ -132,18 +132,16 @@ pub async fn serve_context(
         read().await.map(|frame| (frame, read))
     });
     tokio::pin!(incoming);
-    let mut highest = 0;
+    let mut requests = flat_rpc_core::RequestDecoder::default();
     let mut tasks = FuturesUnordered::new();
     loop {
         tokio::select! {
             result = &mut writer => return result,
             message = incoming.next() => {
                 let Some(bytes) = message else { return Ok(()) };
-                let request = Frame::decode(&bytes, limits.max_frame_bytes).map_err(|_| Closed::Protocol)?;
+                let request = requests.decode(&bytes, limits.max_frame_bytes).map_err(|_| Closed::Protocol)?;
                 let Kind::Request(route) = request.kind else { return Err(Closed::Protocol); };
                 let id = request.id;
-                if id <= highest { return Err(Closed::Protocol); }
-                highest = id;
                 let observation = observation::Observation::start(id);
                 if tasks.len() >= limits.max_handlers {
                     let error = encode_error(id, 4, "overloaded", limits.max_frame_bytes).map_err(|_| Closed::Writer)?;

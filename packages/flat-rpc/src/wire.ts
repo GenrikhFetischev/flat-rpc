@@ -58,3 +58,17 @@ export function decode(bytes: Uint8Array, limit = defaultLimit): Frame {
   validate(frame);
   return frame;
 }
+
+/** One per responder connection. Close the connection on any decode failure. */
+export class RequestDecoder {
+  #highest = 0;
+
+  decode(bytes: Uint8Array, limit = defaultLimit) {
+    const frame = decode(bytes, limit);
+    if (frame.kind !== "request" || frame.id <= this.#highest) {
+      throw new RangeError("invalid frame: expected increasing call ID");
+    }
+    this.#highest = frame.id;
+    return frame;
+  }
+}

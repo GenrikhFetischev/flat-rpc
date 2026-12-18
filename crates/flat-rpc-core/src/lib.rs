@@ -143,3 +143,20 @@ pub fn encode_error(
     }
     .encode(limit)
 }
+
+/// One per responder connection. Close the connection on any decode failure.
+#[derive(Default)]
+pub struct RequestDecoder {
+    highest: u32,
+}
+
+impl RequestDecoder {
+    pub fn decode<'a>(&mut self, bytes: &'a [u8], limit: usize) -> Result<Frame<'a>, InvalidFrame> {
+        let frame = Frame::decode(bytes, limit)?;
+        if !matches!(frame.kind, Kind::Request(_)) || frame.id <= self.highest {
+            return Err(InvalidFrame::Header);
+        }
+        self.highest = frame.id;
+        Ok(frame)
+    }
+}

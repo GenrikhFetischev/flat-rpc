@@ -1,9 +1,12 @@
 import { verifyError } from "./error-body.js";
 import { decode, encode } from "./wire.js";
 
+/** One connection. Deliver complete binary views via receive and signal loss via disconnected. */
 export interface Transport {
+  /** Accept one complete frame in order. Throw or reject on write failure. */
   send(bytes: Uint8Array<ArrayBuffer>): void | Promise<void>;
   close(): void;
+  /** Bytes queued by the host for transmission. */
   readonly bufferedAmount: number;
 }
 
