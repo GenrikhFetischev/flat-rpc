@@ -1,6 +1,6 @@
 [package]
 name = "flat-rpc"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2021"
 description = "Rust runtime for flat-rpc with optional WebSocket transport"
 repository = "https://github.com/GenrikhFetischev/flat-rpc"
@@ -12,6 +12,6 @@ websocket = ["dep:flat-rpc-websocket"]
 tracing = ["flat-rpc-server/tracing"]
 
 [dependencies]
-flat-rpc-core = { version = "=0.1.0", path = "../flat-rpc-core" }
-flat-rpc-server = { version = "=0.1.0", path = "../flat-rpc-server" }
-flat-rpc-websocket = { version = "=0.1.0", path = "../flat-rpc-websocket", optional = true }
+flat-rpc-core = { version = "=0.1.0-beta.1", path = "../flat-rpc-core" }
+flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server" }
+flat-rpc-websocket = { version = "=0.1.0-beta.1", path = "../flat-rpc-websocket", optional = true }

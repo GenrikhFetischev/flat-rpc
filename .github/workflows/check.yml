@@ -55,4 +55,4 @@ jobs:
       - run: target/debug/flat-rpc flatc
       - run: sh scripts/rehearse.sh
       - run: cargo publish --locked --workspace --dry-run
-      - run: npm publish --workspace flat-rpc --access public --dry-run
+      - run: npm publish --workspace flat-rpc --access public --dry-run --tag "$(node scripts/release.mjs --package-channel)"
