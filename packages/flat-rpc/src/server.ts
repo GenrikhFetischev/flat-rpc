@@ -52,6 +52,41 @@ const invalidRequest = Symbol();
 
 type Dispatch<State> = (bytes: Uint8Array, context: CallContext<State>) => Promise<() => Uint8Array>;
 
+function methodDispatcher<M extends Method, State>(
+  method: M,
+  invoke: (request: ReturnType<M["decode"]>, context: CallContext<State>) => unknown,
+  serverLayers: readonly Middleware<State>[],
+  methodLayers: readonly Middleware<State>[],
+): Dispatch<State> {
+  return async (bytes, context) => {
+    const layers = [...serverLayers, ...methodLayers];
+    let last = -1;
+    let result: unknown;
+    async function run(index: number): Promise<void> {
+      if (index <= last) throw new Error("next called twice");
+      last = index;
+      if (index === layers.length) {
+        let request;
+        try {
+          request = method.decode(bytes) as ReturnType<M["decode"]>;
+        } catch {
+          throw invalidRequest;
+        }
+        result = await invoke(request, context);
+      } else {
+        await layers[index](context, () => run(index + 1));
+      }
+    }
+    await run(0);
+    return () => {
+      if (result instanceof Error || Object.prototype.toString.call(result) === "[object Error]") {
+        throw new TypeError("handler returned an Error");
+      }
+      return method.encode(result as never);
+    };
+  };
+}
+
 export function createServer<State = undefined>() {
   const routes = new Map<string, Dispatch<State>>();
   const services = new Set<string>();
@@ -74,29 +109,12 @@ export function createServer<State = undefined>() {
           throw new Error("duplicate route " + method.route);
         }
         if (typeof handlers[key] !== "function") throw new TypeError("missing handler " + key);
-        pending.set(method.route, async (bytes, context) => {
-          const layers = [...middleware, ...options.middleware ?? [],
-            ...options.methods?.[key]?.middleware ?? []];
-          let last = -1;
-          let result: unknown;
-          async function run(index: number): Promise<void> {
-            if (index <= last) throw new Error("next called twice");
-            last = index;
-            if (index === layers.length) {
-              let request;
-              try {
-                request = method.decode(bytes) as ReturnType<M[typeof key]["decode"]>;
-              } catch {
-                throw invalidRequest;
-              }
-              result = await handlers[key](request, context);
-            } else {
-              await layers[index](context, () => run(index + 1));
-            }
-          }
-          await run(0);
-          return () => method.encode(result as never);
-        });
+        pending.set(method.route, methodDispatcher(
+          method,
+          (request, context) => handlers[key](request, context),
+          middleware,
+          [...options.middleware ?? [], ...options.methods?.[key]?.middleware ?? []],
+        ));
       }
       services.add(service.name);
       for (const [route, dispatch] of pending) routes.set(route, dispatch);

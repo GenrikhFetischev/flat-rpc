@@ -196,6 +196,8 @@ connection.close();
 
 The state factory runs once per call and can capture authenticated connection data. Register middleware with `server.use(layer)` or pass `{ middleware: [layer], methods: { get: { middleware: [otherLayer] } } }` as the third registration argument. Each async layer receives `(ctx, next)`. Use `await next()` once to continue or throw an application error to reject the call. Server layers wrap service layers, which wrap method layers. Request verification runs before the handler.
 
+The current in-memory responder has no handler timeout or disconnect cancellation. The call context exposes `deadline` as `Infinity` and its `signal` stays active. Caller cancellation only stops the caller from waiting.
+
 With `--ts-role both`, import from `rpc-client.js` or `rpc-server.js` to load a single role. They share `rpc-contracts.ts` and the payload bindings. The `rpc.ts` entry point re-exports both roles.
 
 For committed bindings, run `generate --check` in CI. It uses a local or cached compiler, stages expected bindings in temporary storage and exits nonzero with the missing or changed paths. It leaves output files and the compiler cache untouched. It checks files expected from the current schema only, so it cannot identify obsolete files left by removed tables. Populate a cold cache first with `flat-rpc flatc`. Both commands accept `--flatc`, `--cache-dir` and `--offline`.

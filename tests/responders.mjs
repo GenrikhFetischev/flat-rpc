@@ -121,6 +121,13 @@ try {
   if (!(error instanceof Error && error.message.includes("notes.Notes.Get"))) throw error;
 }
 server.register({ name: "other", methods: { get: { ...alias.methods.get, route: "other.Get" } } }, new Notes());
+const returnedError = connectInMemory(createServer().register(NotesService, {
+  // @ts-expect-error a JavaScript handler can accidentally return an Error
+  get() { return new Error("failed"); },
+  exists: new Notes().exists,
+}));
+await fails(createClient(returnedError.call).notes.get({}), "Internal", "Internal");
+returnedError.close();
 connection.close();
 const handlers: NotesHandler = {
   get(request, ctx) { return { key: request.key, text: ctx.route }; },
