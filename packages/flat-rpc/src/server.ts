@@ -82,10 +82,13 @@ function methodDispatcher<M extends Method, State>(
             void downstream.catch(() => {});
             return downstream;
           });
-        } finally {
+        } catch (error) {
           done = true;
-          if (downstream) await downstream;
+          await downstream?.catch(() => {});
+          throw error;
         }
+        done = true;
+        if (downstream) await downstream;
       }
     }
     await run(0);
@@ -106,6 +109,7 @@ export interface ServerOptions {
   onDisconnect?: Hook;
   hookTimeoutMs?: number;
   timeoutMs?: number;
+  maxPendingEvents?: number;
   onCallEvent?: (event: { id: number; route: string; phase: Phase }) => void;
   maxConnections?: number;
   maxActiveCalls?: number;
@@ -127,7 +131,9 @@ export function createServer<State = undefined>(config: ServerOptions = {}) {
   const hookTimeout = limit(config.hookTimeoutMs ?? 5000, 0x7fffffff);
   const frameLimit = limit(config.maxFrameBytes ?? 1 << 20);
   const bufferLimit = limit(config.maxBufferedBytes ?? 4 << 20);
-  const counts = { connections: 0, activeCalls: 0, completed: 0, failed: 0, rejected: 0, timedOut: 0, bufferedBytes: 0 };
+  const maxPendingEvents = limit(config.maxPendingEvents ?? 1024);
+  let pendingEvents = 0;
+  const counts = { droppedEvents: 0, connections: 0, activeCalls: 0, completed: 0, failed: 0, rejected: 0, timedOut: 0, bufferedBytes: 0 };
   const sessions = new Set<(graceMs: number) => Promise<void>>();
   let stopping = false;
   const routes = new Map<string, Route<State>>();
@@ -250,27 +256,34 @@ export function createServer<State = undefined>(config: ServerOptions = {}) {
       }) : Promise.resolve();
       void ready.catch(close);
       const decoder = new RequestDecoder();
-      const handle = (bytes: Uint8Array) => {
+      const handle = ({ id, route, body }: ReturnType<RequestDecoder["decode"]>) => {
         if (closed) throw new Error("closed");
         if (!initialized) throw new Error("initializing");
-        const { id, route, body } = decoder.decode(bytes, frameLimit);
+
         function report(phase: Phase) {
           if (phase !== "lateSettlement") counts[phase]++;
-          if (config.onCallEvent) queueMicrotask(async () => {
+          if (!config.onCallEvent) return;
+          if (pendingEvents >= maxPendingEvents) {
+            counts.droppedEvents++;
+            return;
+          }
+          pendingEvents++;
+          queueMicrotask(async () => {
             try { await config.onCallEvent?.({ phase, id, route }); } catch { /* isolated */ }
+            finally { pendingEvents--; }
           });
         }
         const method = routes.get(route);
         if (stopping || !method || active >= maxHandlers || counts.activeCalls >= maxActiveCalls || method.active >= method.cap) {
           report("rejected");
-          return method ? failure(id, 4, "Overloaded") : failure(id, 1, "UnknownMethod");
+          return { bytes: method ? failure(id, 4, "Overloaded") : failure(id, 1, "UnknownMethod"), report: undefined };
         }
         active++;
         method.active++;
         counts.activeCalls++;
         const controller = new AbortController();
         const deadline = Date.now() + method.timeoutMs;
-        return new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
+        return new Promise<{ bytes: Uint8Array<ArrayBuffer>; report?: (fallback: boolean) => void }>((resolve, reject) => {
           function cancel() {
             clearTimeout(timer);
             controller.abort();
@@ -281,9 +294,10 @@ export function createServer<State = undefined>(config: ServerOptions = {}) {
             cancellations.delete(cancel);
             report("timedOut");
             controller.abort();
-            resolve(failure(id, 5, "Internal"));
+            resolve({ bytes: failure(id, 5, "Internal") });
           }
           const timer = setTimeout(expire, method.timeoutMs);
+          let completed = false;
           async function execute(dispatch: Dispatch<State>) {
             try {
               const context = Object.freeze({ id, route, signal: controller.signal,
@@ -299,8 +313,11 @@ export function createServer<State = undefined>(config: ServerOptions = {}) {
                 }
                 throw error;
               }
-              if (!controller.signal.aborted && Date.now() < deadline)
-                return encode({ kind: "success", id, body: serialize() }, frameLimit);
+              if (!controller.signal.aborted && Date.now() < deadline) {
+                const bytes = encode({ kind: "success", id, body: serialize() }, frameLimit);
+                completed = true;
+                return bytes;
+              }
             } catch { /* never expose internal errors */ }
             return failure(id, 5, "Internal");
           }
@@ -313,8 +330,7 @@ export function createServer<State = undefined>(config: ServerOptions = {}) {
             drained();
             if (controller.signal.aborted) return report("lateSettlement");
             if (Date.now() >= deadline) return expire();
-            report(reply[1] === 2 ? "completed" : "failed");
-            resolve(reply);
+            resolve({ bytes: reply, report: fallback => report(completed && !fallback ? "completed" : "failed") });
           });
         });
       };
@@ -322,13 +338,16 @@ export function createServer<State = undefined>(config: ServerOptions = {}) {
         if (!initialized) throw new Error("initializing");
         pending++;
         try {
-          const outcome = handle(bytes);
-          let reply = outcome instanceof Promise ? await outcome : outcome;
+          const request = decoder.decode(bytes, frameLimit);
+          const outcome = handle(request);
+          const result = outcome instanceof Promise ? await outcome : outcome;
+          let reply = result.bytes;
           if (closed) throw new Error("closed");
           const available = bufferLimit - buffered - (transport?.bufferedAmount ?? 0);
-          if (reply.length > Math.min(available, frameLimit)) {
-            const id = new DataView(reply.buffer).getUint32(4, true);
-            reply = failure(id, 5, "Internal");
+          const fallback = reply.length > Math.min(available, frameLimit);
+          result.report?.(fallback);
+          if (fallback) {
+            reply = failure(request.id, 5, "Internal");
             if (reply.length > Math.min(available, frameLimit)) throw new Error("reply capacity");
           }
           if (transport) {

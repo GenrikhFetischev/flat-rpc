@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer } from "flat-rpc/server";
+import { ApplicationError, createServer } from "flat-rpc/server";
 import { connectInMemory } from "flat-rpc/testing";
 import { encode, decode } from "flat-rpc/wire";
 
@@ -143,4 +143,35 @@ test("protocol errors stop admission even in a synchronous batch", async () => {
   await Promise.allSettled([session(body), session(request(1))]);
   assert.equal(invoked, false);
   assert.equal(server.stats().connections, 0);
+});
+
+test("stalled observers drop excess notifications and resume after settlement", async () => {
+  const gate = Promise.withResolvers();
+  let events = 0;
+  const server = createServer({ maxPendingEvents: 2, onCallEvent() { events++; return gate.promise; } });
+  const session = server.connect(() => {});
+  await Promise.all(Array.from({ length: 100 }, (_, i) => session(request(i + 1))));
+  assert.equal(events, 2);
+  assert.equal(server.stats().droppedEvents, 98);
+  gate.resolve();
+  await new Promise(setImmediate);
+  await session(request(101));
+  assert.equal(events, 3);
+});
+
+test("middleware may replace a downstream error with a sanitized failure", async () => {
+  const server = createServer().use(async (_, next) => {
+    try { await next(); } catch { throw new ApplicationError(1001, "safe"); }
+  }).register(service, { a() { throw new ApplicationError(1002, "private"); }, b: x => x });
+  await assert.rejects(connectInMemory(server).call("S.a", body), { message: "safe", remoteCode: 1001 });
+});
+
+test("capacity fallback reports the failure delivered to the caller", async () => {
+  const events = [];
+  const server = createServer({ maxBufferedBytes: 64, onCallEvent(e) { events.push(e.phase); } })
+    .register(service, { a: () => new Uint8Array(128), b: x => x });
+  await assert.rejects(connectInMemory(server).call("S.a", body), { code: "Internal" });
+  assert.equal(server.stats().completed, 0);
+  assert.equal(server.stats().failed, 1);
+  assert.deepEqual(events, ["failed"]);
 });

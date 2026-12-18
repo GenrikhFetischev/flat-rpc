@@ -84,3 +84,8 @@ that ignores cancellation holds its slot until settlement. Inspect
 outcomes. `onCallEvent({ id, route, phase })` observes completed, failed,
 timedOut and rejected calls plus lateSettlement after cancellation. Outcomes
 describe dispatch before transport delivery. Observer failures are isolated.
+
+Observer delivery is best effort. `maxPendingEvents` bounds queued and
+unsettled observer callbacks together (default 1,024 per instance).
+Excess notifications increment `stats().droppedEvents`. A successful
+handler whose reply exceeds the available write budget counts as failed.
