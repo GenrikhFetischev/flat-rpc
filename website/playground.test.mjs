@@ -18,21 +18,21 @@ export async function playground(page, base) {
     );
     const run = page.getByRole("button", { name: "Run call" });
     const outcome = page.getByLabel("Outcome");
-    await outcome.selectOption("Application error");
+    await outcome.selectOption({ label: "Application error" });
     await run.click();
     await page.getByRole("status").getByText(/1001/).waitFor();
     assert.match(
       await page.getByLabel("Reply frame").innerText(),
       /01 03 00 00/,
     );
-    await outcome.selectOption("Timeout");
+    await outcome.selectOption({ label: "Timeout" });
     await run.click();
     await page
       .getByRole("status")
       .getByText(/Timeout/)
       .waitFor();
     assert.equal(await page.getByLabel("Reply frame").count(), 0);
-    await outcome.selectOption("Success");
+    await outcome.selectOption({ label: "Success" });
     await page.getByLabel("Method").selectOption("exists");
     await run.click();
     await page.getByRole("status").getByText(/false/).waitFor();

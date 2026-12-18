@@ -11,10 +11,9 @@ const beta = {
   reference: "Reference",
 };
 const current = computed(() => page.value.relativePath.replace(/\.md$/, ""));
-const next = computed(() => ["next", "playground"].includes(current.value));
-const pages = computed(() =>
-  next.value ? { next: "Roadmap", playground: "Playground" } : beta,
-);
+const upcoming = { next: "Roadmap", playground: "Playground" };
+const next = computed(() => Object.hasOwn(upcoming, current.value));
+const pages = computed(() => next.value ? upcoming : beta);
 const position = computed(() =>
   Object.keys(pages.value).indexOf(current.value),
 );

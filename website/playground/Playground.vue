@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch, onMounted } from "vue";
 import { decode } from "flat-rpc/wire";
-import { call } from "./call.js";
+import { call, delayMs, timeoutMs } from "./call.js";
 import schema from "../../examples/notes/schema.fbs?raw";
 import implementation from "./call.js?raw";
 import caller from "./generated/rpc-client.js?raw";
@@ -16,7 +16,7 @@ const sources = {
 const file = ref("schema.fbs");
 const input = ref('{\n  "key": "welcome"\n}');
 const method = ref("get");
-const outcome = ref("Success");
+const outcome = ref("success");
 const busy = ref(false);
 const result = ref("");
 const frames = ref([]);
@@ -59,7 +59,7 @@ async function run() {
     if (trace.error?.code === "Timeout") {
       title.value = "Timeout";
       result.value =
-        "The caller stopped waiting after 100 ms. The responder waits 500 ms. No reply was received.";
+        `The caller stopped waiting after ${timeoutMs} ms. The responder waits ${delayMs} ms. No reply was received.`;
     } else if (trace.error) {
       title.value = trace.error.code + " error";
       result.value = [trace.error.remoteCode, trace.error.message]
@@ -89,9 +89,9 @@ onMounted(run);
       >
       <label
         >Outcome<select v-model="outcome">
-          <option>Success</option>
-          <option>Application error</option>
-          <option>Timeout</option>
+          <option value="success">Success</option>
+          <option value="error">Application error</option>
+          <option value="timeout">Timeout</option>
         </select></label
       >
       <label

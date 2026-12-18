@@ -2,6 +2,9 @@ import { createConnection } from "flat-rpc";
 import { ApplicationError, createServer } from "flat-rpc/server";
 import { createClient, NotesService } from "./generated/rpc.js";
 
+export const timeoutMs = 100;
+export const delayMs = 500;
+
 export async function call(method, request, outcome) {
   const server = createServer().register(NotesService, {
     get({ key }) {
@@ -12,10 +15,10 @@ export async function call(method, request, outcome) {
     },
   });
   server.use(async (_, next) => {
-    if (outcome === "Application error")
+    if (outcome === "error")
       throw new ApplicationError(1001, "Access denied");
-    if (outcome === "Timeout")
-      await new Promise((resolve) => setTimeout(resolve, 500));
+    if (outcome === "timeout")
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     await next();
   });
   const frames = [];
@@ -46,7 +49,7 @@ export async function call(method, request, outcome) {
   try {
     await dispatch.ready;
     const result = await createClient(connection.call).notes[method](request, {
-      timeoutMs: outcome === "Timeout" ? 100 : 10000,
+      timeoutMs: outcome === "timeout" ? timeoutMs : 10000,
     });
     return { result, frames };
   } catch (error) {
