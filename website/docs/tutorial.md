@@ -9,7 +9,7 @@ title: Read a note from Rust
 
 <p>Run these commands in the same terminal. The Cargo package installs the generator. The npm package supplies the client runtime.</p>
 
-~~~ Terminal
+~~~ Terminal · Create project
 mkdir hello-notes && cd hello-notes
 mkdir src
 cargo install flat-rpc-cli --version '=0.1.0-beta.1' --locked
@@ -149,7 +149,7 @@ async fn main() -> std::io::Result<()> {
 
 <p>The CLI resolves the pinned FlatBuffers compiler on first use. TypeScript emits JavaScript into <code>dist</code>. Cargo builds the executable under <code>target/debug</code>.</p>
 
-~~~ Terminal
+~~~ Terminal · Compile
 flat-rpc generate schema.fbs --ts generated
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts
 cargo build
@@ -176,7 +176,7 @@ console.log((await notes.exists({ key: "missing" })).exists);
 ~~~
 
 
-~~~ Terminal
+~~~ Terminal · Send calls
 node client.mjs
 ~~~
 

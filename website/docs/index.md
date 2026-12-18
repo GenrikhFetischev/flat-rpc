@@ -8,7 +8,7 @@ title: One schema. Two languages.
 <div>TypeScript<b>notes.get</b></div><span>NoteKey →<br>← Note</span><div>Rust<b>Store::get</b></div>
 </div>
 
-## How does the server know what to run?
+## How does the responder choose a handler?
 
 <p>These methods accept the same input. One returns a note. The other answers a yes-or-no question.</p>
 

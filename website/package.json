@@ -3,7 +3,7 @@
   "type": "module",
   "scripts": {
     "build": "vitepress build docs",
-    "test": "npm run build && node test.mjs"
+    "test": "node --test checks.test.mjs && npm run build && node test.mjs"
   },
   "devDependencies": {
     "playwright": "1.66.1",

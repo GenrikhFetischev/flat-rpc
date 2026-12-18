@@ -14,7 +14,7 @@ title: Add a preview operation
 
 <p>Regenerate the client and run Cargo’s type checker. Expect a missing <code>preview</code> implementation on Store. That compiler error tells you exactly which handwritten code needs to change.</p>
 
-~~~ Terminal
+~~~ Terminal · Check trait
 flat-rpc generate schema.fbs --ts generated
 cargo check
 ~~~
@@ -48,7 +48,7 @@ console.log((await notes.get(key)).text);
 ~~~
 
 
-~~~ Terminal
+~~~ Terminal · Run preview
 cargo build
 node_modules/.bin/tsc --strict --module nodenext --target es2022 --outDir dist generated/rpc.ts
 node client.mjs

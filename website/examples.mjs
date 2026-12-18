@@ -1,3 +1,4 @@
+import { snippets } from "./checks.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, appendFileSync, rmSync } from "node:fs";
@@ -6,19 +7,36 @@ import { tmpdir } from "node:os";
 export async function examples(page, base) {
   async function blocks(name) {
     await page.goto(base + name + ".html");
-    return page.locator("figure code").allTextContents();
+    return snippets(
+      await page.locator("figure").evaluateAll((figures) =>
+        figures.map((figure) => ({
+          label: figure
+            .querySelector("figcaption")
+            .firstChild.textContent.trim(),
+          code: figure.querySelector("code").textContent,
+        })),
+      ),
+    );
   }
-  const [
-    setup,
-    schema,
-    manifest,
-    build,
-    handler,
-    compile,
-    client,
-    run,
-    expected,
-  ] = await blocks("tutorial");
+  const tutorial = await blocks("tutorial");
+  const extend = await blocks("extend");
+  const reference = await blocks("reference");
+  const browser = await blocks("browser");
+  const setup = tutorial("Terminal · Create project");
+  const schema = tutorial("schema.fbs");
+  const manifest = tutorial("Cargo.toml");
+  const build = tutorial("build.rs");
+  const handler = tutorial("src/main.rs");
+  const compile = tutorial("Terminal · Compile");
+  const client = tutorial("client.mjs");
+  const run = tutorial("Terminal · Send calls");
+  const expected = tutorial("Expected output");
+  const method = extend("schema.fbs · addition");
+  const check = extend("Terminal · Check trait");
+  const implementation = extend("src/main.rs · addition");
+  const append = extend("client.mjs · append");
+  const rebuild = extend("Terminal · Run preview");
+  const last = extend("Last four lines");
   const dir = mkdtempSync(tmpdir() + "/flat-rpc-docs-");
   const cwd = dir + "/hello-notes";
 
@@ -45,8 +63,6 @@ export async function examples(page, base) {
     save("client.mjs", client);
     shell(compile);
     assert.equal(shell(run), expected);
-    const [method, check, implementation, append, rebuild, last] =
-      await blocks("extend");
     save("schema.fbs", schema.replace(/}\s*$/, method + "\n}"));
     assert.throws(() => shell(check, cwd, "pipe"), /preview/);
     save(
@@ -55,10 +71,8 @@ export async function examples(page, base) {
     );
     appendFileSync(cwd + "/client.mjs", append + "\n");
     assert.equal(shell(rebuild), expected + "\n" + last);
-    const [, offline] = await blocks("reference");
-    shell(offline);
-    const [browser] = await blocks("browser");
-    shell(browser, dir);
+    shell(reference("Terminal"));
+    shell(browser("Terminal"), dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,3 +1,4 @@
+import { checkLinks } from "./checks.mjs";
 import { examples } from "./examples.mjs";
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -12,6 +13,7 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const base = `http://127.0.0.1:${server.httpServer.address().port}/flat-rpc/`;
+  const links = new Set();
   const pages = ["index", "tutorial", "extend", "browser", "reference", "next"];
   for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -31,7 +33,10 @@ try {
       for (const href of await page
         .locator("a")
         .evaluateAll((links) => links.map((a) => a.href))) {
-        if (href.startsWith("https://")) continue;
+        if (href.startsWith("https://")) {
+          links.add(href);
+          continue;
+        }
         const url = new URL(href);
         assert(
           pages.some((id) => href.split("#")[0] === base + id + ".html"),
@@ -58,6 +63,7 @@ try {
   await page.waitForURL(base + "index.html");
   await page.getByLabel("Version").selectOption("Next");
   await page.waitForURL(base + "next.html");
+  checkLinks(links);
   await examples(page, base);
 } finally {
   await browser.close();

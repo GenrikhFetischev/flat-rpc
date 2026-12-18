@@ -18,7 +18,7 @@ sh examples/notes/check.sh --browser
 
 ## Follow a write
 
-<p>Compare <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/crud.fbs">Notebook</a> with Notes. Create and Update require both key and text. Inside a browser module with a WebSocket URL and a writer session, the sequence looks like this.</p>
+<p>Compare <a href="https://github.com/GenrikhFetischev/flat-rpc/blob/v0.1.0-beta.1/examples/notes/crud.fbs">Notebook</a> with Notes. Create and Update require both key and text. Inside a browser module with a WebSocket URL and a writer session, the sequence looks like this.</p>
 
 ~~~ TypeScript · writer example
 import { connectWebSocket } from "flat-rpc/websocket";
@@ -39,9 +39,9 @@ async function edit(url: string) {
 }
 ~~~
 
-<p>Trace the route through the <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/examples/websocket.rs">listener</a> into the <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/examples/websocket/notebook.rs">handler</a>. A reader can fetch the saved value while it exists. The server rejects a reader’s write before the handler runs.</p>
+<p>Trace the route through the <a href="https://github.com/GenrikhFetischev/flat-rpc/blob/v0.1.0-beta.1/examples/notes/examples/websocket.rs">listener</a> into the <a href="https://github.com/GenrikhFetischev/flat-rpc/blob/v0.1.0-beta.1/examples/notes/examples/websocket/notebook.rs">handler</a>. A reader can fetch the saved value while it exists. The server rejects a reader’s write before the handler runs.</p>
 
 ## When a reply goes missing
 
-<p>The <a href="https://github.com/GenrikhFetischev/flat-rpc/tree/v0.1.0-beta.1/examples/notes/browser.mjs">browser test</a> drops a connection after Create commits. A disconnect with <code>outcomeUnknown</code> means the write may already have succeeded. Reconnect, read the key and compare the stored value. Reconnect is opt-in and never replays requests.</p>
+<p>The <a href="https://github.com/GenrikhFetischev/flat-rpc/blob/v0.1.0-beta.1/examples/notes/browser.mjs">browser test</a> drops a connection after Create commits. A disconnect with <code>outcomeUnknown</code> means the write may already have succeeded. Reconnect, read the key and compare the stored value. Reconnect is opt-in and never replays requests.</p>
 <p>Aborting via <code>{ signal: controller.signal }</code> stops local waiting. It cannot undo a write. Replace the demo’s forgeable cookies and in-memory store with authenticated sessions, access checks, TLS and durable storage before deployment.</p>
