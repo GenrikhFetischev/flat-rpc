@@ -12,7 +12,8 @@ tokio = { version = "1", features = ["macros", "rt"] }
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
-flat-rpc-websocket = { path = "../../crates/flat-rpc-websocket" }
+flat-rpc = { features = ["client"], path = "../../crates/flat-rpc" }
+flat-rpc-websocket = { features = ["client"], path = "../../crates/flat-rpc-websocket" }
 flat-rpc-core = { path = "../../crates/flat-rpc-core" }
 tokio = { version = "1", features = ["sync", "test-util", "net"] }
 
