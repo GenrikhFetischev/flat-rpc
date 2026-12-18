@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node link-types.mjs",
     "test:deno": "npm run build && deno test --no-lock --allow-net=127.0.0.1 test/deno.mjs",
+    "test:workers": "npm run build && node test/workers/run.mjs",
     "prepack": "npm run build",
     "test": "npm run build && node --test --test-timeout=5000 test/*.test.mjs"
   },
@@ -25,6 +26,7 @@
     "./bun": "./dist/bun.js",
     "./verify": "./dist/verify.js",
     "./deno": "./dist/deno.js",
+    "./workers": "./dist/workers.js",
     "./node": "./dist/node.js"
   },
   "description": "Typed unary FlatBuffers RPC client",
