@@ -9,14 +9,20 @@
 3. For new package names, provision short-lived **environment secrets** directly in GitHub. Do not send tokens through chat, commit them or put them in environment variables marked as public configuration.
    - `CARGO_REGISTRY_TOKEN` holds a [crates.io token](https://crates.io/settings/tokens) permitted to publish new crates. Limit it to the seven names in the [distribution review](distribution.md) where supported.
    - `NPM_TOKEN` holds an [npm granular token](https://docs.npmjs.com/creating-and-viewing-access-tokens/) authorized to create the unscoped package `flat-rpc` with [CI publishing permission](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification/). If the registry requires broad access to create a new name, use a dedicated publisher account and the shortest expiry available.
-4. Leave `CRATES_TRUSTED` and `NPM_TRUSTED` unset for this first upload. The workflow checks both registries have configuration before either job uploads. Presence checks cannot verify permissions.
+4. Leave `CRATES_TRUSTED` and `NPM_TRUSTED` unset for this first upload. The workflow checks both registries have configuration before any upload. Presence checks cannot verify permissions.
 
 ## Release procedure
 
 1. Update all seven Cargo versions, exact internal requirements, the npm runtime version and lockfiles together. Keep the wire version independent. Run the rehearsal below and merge the reviewed change to main.
 2. In [GitHub Releases](https://github.com/GenrikhFetischev/flat-rpc/releases/new), select that main commit and create the matching tag, for example `v0.1.0`. For a version such as `0.1.0-beta.1`, use `v0.1.0-beta.1` and tick the prerelease box. Publish only when ready.
-3. The workflow verifies ancestry, version and prerelease status, then runs the full CI suite including dry runs. Review the exact commit, workflow and package contents before approving both jobs in [Actions](https://github.com/GenrikhFetischev/flat-rpc/actions/workflows/release.yml). Cargo publishes the workspace in dependency order. npm publishes the tarball with provenance under `next` for prereleases and `latest` for stable releases.
-4. Verify registry versions and installed clients. The two registries are independent. If one fails, inspect what actually uploaded before rerunning only failed jobs. If Cargo uploaded part of the workspace, reconcile remaining crates individually or prepare a new coordinated version. Never overwrite a released version.
+3. The workflow verifies ancestry, version and prerelease status, then runs the full CI suite including dry runs. Review the exact commit, workflow and package contents before approving the publish job in [Actions](https://github.com/GenrikhFetischev/flat-rpc/actions/workflows/release.yml). Cargo publishes the workspace in dependency order. npm publishes the tarball with provenance under `next` for prereleases and `latest` for stable releases.
+4. Verify registry versions and installed clients. The publish job checks both registries before uploading, selects missing crates in one Cargo invocation and checks the full set again after npm. Each existing version must match the packed archive (Cargo sparse index SHA-256 or npm SHA-512 integrity). A yanked crate or digest conflict stops publication. Investigate the tag, toolchain and package contents before preparing a new coordinated version. Never overwrite a released version.
+
+## Recover a partial release
+
+Rerun the failed job for the same approved commit. Keep the packaging toolchain unchanged to reproduce the archives. The workflow retries rate-limited reads up to three times, honoring Retry-After up to two minutes and stopping for longer waits. It polls for visibility after successful uploads. If an upload command fails, check the registry response and wait out any indicated cooldown before rerunning. The next run checks both registries again, including uploads that succeeded before a timeout.
+
+Run `node --test scripts/publish.test.mjs` to rehearse recovery offline. The tests simulate registry responses and capture publication commands without credentials or uploads.
 
 ## Switch to trusted publishing
 

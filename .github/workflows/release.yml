@@ -33,10 +33,10 @@ jobs:
   checks:
     needs: validate
     uses: ./.github/workflows/check.yml
-  crates:
+  publish:
     needs: [validate, checks]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     environment: registry-release
     permissions:
       contents: read
@@ -51,6 +51,15 @@ jobs:
           RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CARGO_REGISTRY_TOKEN != '' }}
           NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_TOKEN != '' }}
         run: test "$RUST_READY" = true && test "$NPM_READY" = true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm pack --workspace flat-rpc
+      - run: |
+          cargo package --locked --workspace --no-verify
+          mv target/package target/reference
       - id: auth
         if: vars.CRATES_TRUSTED == 'true'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
@@ -59,31 +68,7 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ vars.CRATES_TRUSTED == 'true' && steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
         run: |
           test -n "$CARGO_REGISTRY_TOKEN"
-          cargo publish --locked --workspace
-  npm:
-    needs: [validate, checks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: registry-release
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - run: npm ci --ignore-scripts
-      - run: npm pack --workspace flat-rpc
-      - name: Require both registries to be configured
-        env:
-          RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CARGO_REGISTRY_TOKEN != '' }}
-          NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_TOKEN != '' }}
-        run: test "$RUST_READY" = true && test "$NPM_READY" = true
+          node scripts/publish.mjs cargo
       - name: Publish npm tarball
         env:
           CHANNEL: ${{ needs.validate.outputs.channel }}
@@ -97,4 +82,4 @@ jobs:
             export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/registry.npmrc"
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
           fi
-          npm publish ./flat-rpc-*.tgz --ignore-scripts --access public --provenance --tag "$CHANNEL"
+          node scripts/publish.mjs npm
