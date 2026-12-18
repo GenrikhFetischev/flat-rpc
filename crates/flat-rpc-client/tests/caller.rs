@@ -340,3 +340,41 @@ async fn cancellation_before_reply_wins_but_settled_reply_survives_close() {
     assert_eq!(c.stats().failed, 1);
     assert_eq!(c.stats().completed, 1);
 }
+
+#[cfg(feature = "tokio-util")]
+#[tokio::test]
+async fn one_token_retires_group_and_leaves_other_typed_calls_live() {
+    let (connection, mut driver) = Connection::builder().build().unwrap();
+    let token = tokio_util::sync::CancellationToken::new();
+    let grouped = || {
+        connection
+            .typed_call("S.a", vec![], Ok)
+            .cancellation_token(token.clone())
+            .into_future()
+    };
+    let (mut a, mut b) = (grouped(), grouped());
+    let mut other = connection.typed_call("S.a", vec![], Ok).into_future();
+    for call in [&mut a, &mut b, &mut other] {
+        assert!(call.as_mut().now_or_never().is_none());
+        driver.next().await.unwrap().sent();
+    }
+    token.cancel();
+    assert_eq!(a.await, Err(ClientError::Aborted));
+    assert_eq!(b.await, Err(ClientError::Aborted));
+    assert_eq!(connection.pending_count(), 1);
+    for id in 1..=3 {
+        driver
+            .receive(
+                &Frame {
+                    id,
+                    kind: Kind::Success,
+                    body: &[id as u8],
+                }
+                .encode(DEFAULT_LIMIT)
+                .unwrap(),
+            )
+            .unwrap();
+    }
+    assert_eq!(other.await, Ok(vec![3]));
+    assert_eq!(connection.pending_count(), 0);
+}
