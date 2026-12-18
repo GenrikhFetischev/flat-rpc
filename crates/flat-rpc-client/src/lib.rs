@@ -107,6 +107,7 @@ struct Shared {
 pub struct Connection {
     shared: Arc<Shared>,
     _owner: Arc<Owner>,
+    shutdown: Option<SharedFuture<BoxFuture<'static, ()>>>,
 }
 struct Owner(Arc<Shared>);
 impl Drop for Owner {
@@ -227,6 +228,7 @@ impl Builder {
             Connection {
                 shared: shared.clone(),
                 _owner: Arc::new(Owner(shared.clone())),
+                shutdown: None,
             },
             Driver(shared),
         ))
@@ -252,8 +254,17 @@ impl State {
     }
 }
 impl Connection {
+    /// Attach the completion of a background transport before sharing the handle.
+    /// The task must not own a connection handle.
+    pub fn with_shutdown(mut self, done: impl Future<Output = ()> + Send + 'static) -> Self {
+        self.shutdown = Some(done.boxed().shared());
+        self
+    }
     pub async fn close(&self) {
-        self.shared.stop(false)
+        self.shared.stop(false);
+        if let Some(done) = &self.shutdown {
+            done.clone().await;
+        }
     }
     pub fn state(&self) -> ConnectionState {
         self.shared
@@ -579,6 +590,14 @@ impl Drop for Write {
     }
 }
 impl Write {
+    /// Interrupt a blocked transport write when the connection shuts down.
+    pub async fn closed(&self) {
+        let stopped = self.1.stopped.notified();
+        if !self.1.state.lock().unwrap().closed {
+            stopped.await;
+        }
+    }
+
     pub fn bytes(&self) -> &[u8] {
         &self.0
     }
@@ -601,6 +620,11 @@ impl Inbound<'_> {
     }
 }
 impl Driver {
+    /// Complete message limit for the transport adapter.
+    pub fn max_frame_size(&self) -> usize {
+        self.0.config.frame
+    }
+
     /// Borrow the two directions separately for duplex adapters.
     pub fn split(&mut self) -> (Outbound<'_>, Inbound<'_>) {
         (Outbound(self), Inbound(self))

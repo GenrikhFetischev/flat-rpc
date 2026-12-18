@@ -2,13 +2,28 @@
 name = "flat-rpc-websocket"
 version = "0.1.0-beta.1"
 edition = "2021"
-description = "WebSocket transport for flat-rpc servers"
+description = "WebSocket transport for flat-rpc"
 repository = "https://github.com/GenrikhFetischev/flat-rpc"
 publish = ["crates-io"]
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server" }
+flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server", optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 tokio = { version = "1", features = ["io-util"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+flat-rpc-client = { version = "=0.1.0-beta.1", path = "../flat-rpc-client", optional = true }
+
+rustls = {version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true}
+webpki-roots = {version = "1", optional = true}
+
+hyper = { version = "1", features = ["http1", "client"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+tokio-rustls = { version = "0.26", default-features = false, optional = true }
+
+[features]
+default = ["server"]
+server = ["dep:flat-rpc-server"]
+rustls = ["dep:rustls", "dep:webpki-roots", "dep:tokio-rustls"]
+client = ["rustls", "dep:flat-rpc-client", "tokio/rt", "tokio/macros", "tokio/time", "tokio/net", "dep:hyper", "dep:hyper-util", "dep:http-body-util"]
