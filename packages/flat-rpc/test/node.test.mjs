@@ -104,3 +104,32 @@ test("compression needs explicit opt-in and still bounds decoded messages", asyn
   compressed.send(Buffer.alloc((1 << 20) + 1), { compress: true });
   assert.equal((await closed)[0], 1009);
 });
+
+test("the pending ws write is charged once against the reply budget", async t => {
+  const size = 1024;
+  const second = Promise.withResolvers();
+  const rpc = createServer({
+    maxBufferedBytes: 2 * (size + 8),
+    onCallEvent({ id, phase }) { if (id === 2) second.resolve(phase); },
+  })
+    .register(service, { a: () => new Uint8Array(size) });
+  const socket = await (await listen(t, rpc))();
+  const send = WebSocket.prototype.send;
+  const first = Promise.withResolvers();
+  let blocked = true;
+  t.mock.method(WebSocket.prototype, "send", function (bytes, callback) {
+    if (this === socket || !blocked) return send.call(this, bytes, callback);
+    blocked = false;
+    Object.defineProperty(this, "bufferedAmount", { configurable: true, value: bytes.length });
+    first.resolve(() => {
+      delete this.bufferedAmount;
+      send.call(this, bytes, callback);
+    });
+  });
+  socket.send(request);
+  const release = await first.promise;
+  socket.send(encode({ kind: "request", route: "S.a", id: 2, body: new Uint8Array() }));
+  const phase = await second.promise;
+  release();
+  assert.equal(phase, "completed");
+});

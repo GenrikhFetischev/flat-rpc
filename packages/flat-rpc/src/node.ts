@@ -86,11 +86,18 @@ function startSession<State>(
   ws.on("error", () => ws.terminate());
   ws.pause();
   ws.binaryType = "arraybuffer";
+  // The responder already charges the single in-flight send until its callback.
+  let inFlight = 0;
   const session = rpc.connect(() => state, {}, {
-    get bufferedAmount() { return ws.bufferedAmount; },
+    get bufferedAmount() { return Math.max(0, ws.bufferedAmount - inFlight); },
     send(bytes) {
       return new Promise<void>((resolve, reject) => {
-        ws.send(bytes, error => error ? reject(error) : resolve());
+        inFlight = bytes.length;
+        ws.send(bytes, error => {
+          inFlight = 0;
+          if (error) reject(error);
+          else resolve();
+        });
       });
     },
     close: () => ws.terminate(),
