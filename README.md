@@ -106,9 +106,21 @@ Rust rejects malformed requests with `InvalidRequest` before calling the handler
 
 Verification checks structure. For example, an empty Drawing can decode as a NoteStatus with its default boolean. Applications must validate domain rules and opaque error details separately. The [verification corpus](examples/notes/verification.mjs) exercises malformed payloads, limits and reproducible mutations.
 
+## Rust callers
+
+Use `--rust generated --rust-role client` or `flat_rpc_build::configure().role(flat_rpc_build::Role::Client)`. Add `flatbuffers` and the `flat-rpc` facade with `default-features = false, features = ["client"]` for a caller without the server runtime. Explicit roles use `::flat_rpc`. For a dependency renamed to `rpc`, use `--rust-runtime-path rpc`, `runtime_path = "rpc"` under `[rust]`, or `.runtime_path("rpc")` in the build script. Omitting both role and runtime path retains the original `::flat_rpc_server` paths.
+
+```rust
+let client = Client::new(connection.clone());
+let note = client.notes().get(&key).timeout(Duration::from_secs(3)).await?;
+let status = NotesClient::new(connection.clone()).exists(key).await?;
+```
+
+With `--rust-role both`, `rpc.rs` includes `rpc-client.rs` and `rpc-server.rs` alongside one set of payload bindings. Enable `in-memory` for both roles and run `flat_rpc::in_memory::serve(driver, &server)` concurrently with calls. The [consumer fixture](crates/flat-rpc-build/tests/fixtures/consumer.rs) demonstrates setup and shutdown.
+
 ## Rust services
 
-Generated Rust bindings require the `flat-rpc-server` crate alongside `flatbuffers`. Implement the generated trait with a borrowed `CallContext` and typed request. Register the handler with `Server::builder().service(rpc::notes_service(&store)).build()`. The [server guide](crates/flat-rpc-server/README.md) covers typed identity, deadlines and standalone routing. The Notes [process adapter](examples/notes/src/main.rs) and [WebSocket listener](examples/notes/examples/websocket.rs) use the same generated service API.
+Legacy Rust bindings require the `flat-rpc-server` crate alongside `flatbuffers`. Implement the generated trait with a borrowed `CallContext` and typed request. Register the handler with `Server::builder().service(rpc::notes_service(&store)).build()`. The [server guide](crates/flat-rpc-server/README.md) covers typed identity, deadlines and standalone routing. The Notes [process adapter](examples/notes/src/main.rs) and [WebSocket listener](examples/notes/examples/websocket.rs) use the same generated service API.
 
 ## Observe calls
 
@@ -172,7 +184,7 @@ role = "client"
 output = "generated/rpc.ts"
 ```
 
-CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Rust defaults to server and TypeScript defaults to client. TypeScript supports all three roles. Rust client and both, along with `--js` with `--js-role` or a `[javascript]` table, fail before publication.
+CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Rust defaults to server and TypeScript defaults to client. Rust and TypeScript support all three roles. JavaScript generation remains unavailable.
 
 For TypeScript, `--ts generated --ts-role server` emits `generated/rpc.ts` with a `NotesService` descriptor and a `NotesHandler<State>` interface for the Notes example. Objects and classes can implement handlers with a plain request and optional-to-use call context. Return a plain response or a promise. Blocking synchronous work stalls the event loop. Use `--ts-role both` to exercise a generated caller and responder together.
 
@@ -209,7 +221,7 @@ Add `flat-rpc-build` as a build dependency as in the [Notes manifest](examples/n
 ```rust
 // build.rs
 fn main() {
-    // Equivalent to flat_rpc_build::generate("schema.fbs").
+    // Explicit roles use the flat-rpc facade.
     flat_rpc_build::configure()
         .role(flat_rpc_build::Role::Server)
         .generate("schema.fbs")

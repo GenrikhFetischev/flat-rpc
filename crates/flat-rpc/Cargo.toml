@@ -8,10 +8,16 @@ publish = ["crates-io"]
 license = "MIT OR Apache-2.0"
 
 [features]
+default = ["server"]
+server = ["dep:flat-rpc-server"]
+client = ["dep:flat-rpc-client"]
+in-memory = ["client", "server"]
+tokio-util = ["client", "flat-rpc-client/tokio-util"]
 websocket = ["dep:flat-rpc-websocket"]
-tracing = ["flat-rpc-server/tracing"]
+tracing = ["flat-rpc-server?/tracing"]
 
 [dependencies]
 flat-rpc-core = { version = "=0.1.0-beta.1", path = "../flat-rpc-core" }
-flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server" }
+flat-rpc-server = { version = "=0.1.0-beta.1", path = "../flat-rpc-server", optional = true }
+flat-rpc-client = { version = "=0.1.0-beta.1", path = "../flat-rpc-client", optional = true }
 flat-rpc-websocket = { version = "=0.1.0-beta.1", path = "../flat-rpc-websocket", optional = true }
