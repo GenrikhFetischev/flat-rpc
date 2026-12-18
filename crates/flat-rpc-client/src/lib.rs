@@ -1,6 +1,33 @@
 //! Transport-independent unary calls over complete binary messages.
+//!
+//! This in-process adapter echoes the raw request body in a success frame.
+//! Generated bindings handle verification of application tables.
+//!
+//! ```
+//! use flat_rpc_client::Connection;
+//! use flat_rpc_core::{Frame, Kind, DEFAULT_LIMIT};
+//!
+//! # tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(async {
+//! let (connection, mut driver) = Connection::builder().build().unwrap();
+//! let echo = async {
+//!     let write = driver.next().await.unwrap();
+//!     let request = Frame::decode(write.bytes(), DEFAULT_LIMIT).unwrap();
+//!     assert_eq!(request.kind, Kind::Request("Echo.Run"));
+//!     let reply = Frame { id: request.id, kind: Kind::Success, body: request.body }
+//!         .encode(DEFAULT_LIMIT).unwrap();
+//!     write.sent();
+//!     driver.receive(&reply).unwrap();
+//! };
+//! let (result, ()) = tokio::join!(connection.call("Echo.Run", &[1, 2]), echo);
+//! assert_eq!(result.unwrap(), [1, 2]);
+//! connection.close().await;
+//! # });
+//! ```
 use flat_rpc_core::{Frame, Kind, DEFAULT_LIMIT};
-use futures_util::future::{select, BoxFuture, Either};
+use futures_util::future::BoxFuture;
+#[cfg(feature = "tokio-util")]
+use futures_util::future::{select, Either};
+use futures_util::{future::Shared as SharedFuture, FutureExt};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     collections::BTreeMap,
@@ -10,6 +37,7 @@ use std::{
     future::{Future, IntoFuture},
     time::Duration,
 };
+use std::{sync::atomic::AtomicU32, task::Poll};
 use tokio::sync::{oneshot, Notify};
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -44,7 +72,9 @@ impl std::fmt::Display for ClientError {
 }
 impl std::error::Error for ClientError {}
 pub type Reply = Result<Vec<u8>, ClientError>;
+type Deadline = SharedFuture<BoxFuture<'static, ClientError>>;
 struct Entry {
+    deadline: Deadline,
     started: Arc<AtomicBool>,
     queued: Option<Vec<u8>>,
     reply: oneshot::Sender<Reply>,
@@ -74,7 +104,10 @@ struct Shared {
     stopped: Notify,
 }
 #[derive(Clone)]
-pub struct Connection(Arc<Shared>, Arc<Owner>);
+pub struct Connection {
+    shared: Arc<Shared>,
+    _owner: Arc<Owner>,
+}
 struct Owner(Arc<Shared>);
 impl Drop for Owner {
     fn drop(&mut self) {
@@ -191,7 +224,10 @@ impl Builder {
             stopped: Notify::new(),
         });
         Ok((
-            Connection(shared.clone(), Arc::new(Owner(shared.clone()))),
+            Connection {
+                shared: shared.clone(),
+                _owner: Arc::new(Owner(shared.clone())),
+            },
             Driver(shared),
         ))
     }
@@ -217,10 +253,14 @@ impl State {
 }
 impl Connection {
     pub async fn close(&self) {
-        self.1 .0.stop(false)
+        self.shared.stop(false)
     }
     pub fn state(&self) -> ConnectionState {
-        self.0.state.lock().unwrap().phase(self.0.config.limit)
+        self.shared
+            .state
+            .lock()
+            .unwrap()
+            .phase(self.shared.config.limit)
     }
     pub fn is_connected(&self) -> bool {
         self.state() == ConnectionState::Connected
@@ -237,10 +277,10 @@ impl Connection {
         }
     }
     pub fn stats(&self) -> Stats {
-        let s = self.0.state.lock().unwrap();
+        let s = self.shared.state.lock().unwrap();
         Stats {
             active_calls: s.pending.len() + s.preparing,
-            connections: usize::from(s.phase(self.0.config.limit) != ConnectionState::Closed),
+            connections: usize::from(s.phase(self.shared.config.limit) != ConnectionState::Closed),
             ..s.stats
         }
     }
@@ -254,7 +294,7 @@ impl Connection {
             connection: self,
             route,
             body,
-            timeout: self.0.config.timeout,
+            timeout: self.shared.config.timeout,
         }
     }
     async fn send(
@@ -265,24 +305,24 @@ impl Connection {
         #[cfg(feature = "tokio-util")] token: Option<tokio_util::sync::CancellationToken>,
     ) -> Reply {
         if !valid(timeout) {
-            self.0.state.lock().unwrap().stats.rejected += 1;
+            self.shared.state.lock().unwrap().stats.rejected += 1;
             return Err(ClientError::InvalidConfig);
         }
         #[cfg(feature = "tokio-util")]
         if token.as_ref().is_some_and(|t| t.is_cancelled()) {
-            self.0.state.lock().unwrap().stats.rejected += 1;
+            self.shared.state.lock().unwrap().stats.rejected += 1;
             return Err(ClientError::Aborted);
         }
-        let stopped = self.0.stopped.notified();
+        let stopped = self.shared.stopped.notified();
         {
-            let mut s = self.0.state.lock().unwrap();
+            let mut s = self.shared.state.lock().unwrap();
             let rejection = if s.closed {
                 Some(ClientError::Disconnected {
                     outcome_unknown: false,
                 })
-            } else if s.highest == self.0.config.limit {
+            } else if s.highest == self.shared.config.limit {
                 Some(ClientError::IdExhausted)
-            } else if s.preparing + s.pending.len() >= self.0.config.pending {
+            } else if s.preparing + s.pending.len() >= self.shared.config.pending {
                 Some(ClientError::Capacity)
             } else {
                 None
@@ -294,16 +334,7 @@ impl Connection {
             s.preparing += 1;
         }
         let started = Arc::new(AtomicBool::new(false));
-        let mut slot = Admission {
-            started: started.clone(),
-            shared: &self.0,
-            active: true,
-        };
-        let timer = (self.0.config.timer)(timeout);
-        let mut next: BoxFuture<'_, Reply> = Box::pin(self.enqueue(route, body, &mut slot));
-        for hook in self.0.config.hooks.iter().rev() {
-            next = Box::pin(async move { hook(route, body, next).await });
-        }
+        let timer = (self.shared.config.timer)(timeout);
         let deadline = async move {
             #[cfg(feature = "tokio-util")]
             if let Some(token) = token {
@@ -314,27 +345,77 @@ impl Connection {
             }
             timer.await;
             ClientError::Timeout
+        }
+        .boxed()
+        .shared();
+        let mut slot = Admission {
+            deadline: deadline.clone(),
+            started: started.clone(),
+            shared: &self.shared,
+            active: true,
         };
-        let result = match select(
-            next,
-            Box::pin(select(Box::pin(deadline), Box::pin(stopped))),
-        )
-        .await
-        {
-            Either::Left((reply, _)) => reply,
-            Either::Right((Either::Left((error, _)), _)) => {
-                if error == ClientError::Timeout {
-                    self.0.state.lock().unwrap().stats.timed_out += 1;
+        let issued = AtomicU32::new(0);
+        let mut next: BoxFuture<'_, Reply> =
+            Box::pin(self.enqueue(route, body, &mut slot, &issued));
+        for hook in self.shared.config.hooks.iter().rev() {
+            next = Box::pin(async move { hook(route, body, next).await });
+        }
+        let mut stopped = std::pin::pin!(stopped);
+        let mut deadline = Box::pin(deadline);
+        let result = std::future::poll_fn(|cx| {
+            let closed = stopped.as_mut().poll(cx).is_ready();
+            let elapsed = deadline.as_mut().poll(cx);
+            if closed || elapsed.is_ready() {
+                // Give an already settled wire result to middleware once. Before
+                // admission or while pending, never resume a cancelled hook.
+                let id = issued.load(Ordering::Relaxed);
+                let mut s = self.shared.state.lock().unwrap();
+                let settled = id != 0 && !s.pending.contains_key(&id);
+                let error = if closed || s.closed {
+                    ClientError::Disconnected {
+                        outcome_unknown: started.load(Ordering::Acquire),
+                    }
+                } else if let Poll::Ready(error) = elapsed {
+                    if !settled && error == ClientError::Timeout {
+                        s.stats.timed_out += 1;
+                    }
+                    error
+                } else {
+                    unreachable!()
+                };
+                let removed = if !settled && id != 0 {
+                    let e = s.pending.remove(&id).unwrap();
+                    if let Some(b) = &e.queued {
+                        s.stats.buffered_bytes -= b.len();
+                    }
+                    s.stats.failed += 1;
+                    Some(e)
+                } else {
+                    None
+                };
+                drop(s);
+                if removed.is_some() {
+                    self.shared.ready.notify_one();
                 }
-                Err(error)
+                if settled {
+                    if let Poll::Ready(reply) = next.as_mut().poll(cx) {
+                        return Poll::Ready(reply);
+                    }
+                }
+                return Poll::Ready(Err(error));
             }
-            Either::Right((Either::Right(_), _)) => Err(ClientError::Disconnected {
-                outcome_unknown: started.load(Ordering::Acquire),
-            }),
-        };
+            next.as_mut().poll(cx)
+        })
+        .await;
+        drop(next);
         if slot.active && result.is_ok() {
-            let mut s = self.0.state.lock().unwrap();
-            if !s.closed {
+            let mut s = self.shared.state.lock().unwrap();
+            if s.closed {
+                return Err(ClientError::Disconnected {
+                    outcome_unknown: false,
+                });
+            }
+            {
                 s.preparing -= 1;
                 s.stats.completed += 1;
             }
@@ -342,11 +423,17 @@ impl Connection {
         }
         result
     }
-    async fn enqueue(&self, route: &str, body: &[u8], slot: &mut Admission<'_>) -> Reply {
+    async fn enqueue(
+        &self,
+        route: &str,
+        body: &[u8],
+        slot: &mut Admission<'_>,
+        issued: &AtomicU32,
+    ) -> Reply {
         let (reply, rx) = oneshot::channel();
         let _guard;
         {
-            let mut s = self.0.state.lock().unwrap();
+            let mut s = self.shared.state.lock().unwrap();
             slot.active = false;
             if s.closed {
                 s.stats.rejected += 1;
@@ -355,7 +442,7 @@ impl Connection {
                 });
             }
             s.preparing -= 1;
-            if s.highest == self.0.config.limit {
+            if s.highest == self.shared.config.limit {
                 s.stats.rejected += 1;
                 return Err(ClientError::IdExhausted);
             }
@@ -365,32 +452,35 @@ impl Connection {
                 kind: Kind::Request(route),
                 body,
             }
-            .encode(self.0.config.frame)
+            .encode(self.shared.config.frame)
             .map_err(|_| {
                 s.stats.rejected += 1;
                 ClientError::InvalidRequest
             })?;
-            if bytes.len() > self.0.config.buffered - s.stats.buffered_bytes {
+            if bytes.len() > self.shared.config.buffered - s.stats.buffered_bytes {
                 s.stats.rejected += 1;
                 return Err(ClientError::Capacity);
             }
             s.stats.buffered_bytes += bytes.len();
-            _guard = Guard(&self.0, id);
+            _guard = Guard(&self.shared, id);
+            issued.store(id, Ordering::Relaxed);
             s.highest = id;
             s.pending.insert(
                 id,
                 Entry {
+                    deadline: slot.deadline.clone(),
                     started: slot.started.clone(),
                     queued: Some(bytes),
                     reply,
                 },
             );
         }
-        self.0.ready.notify_one();
+        self.shared.ready.notify_one();
         rx.await.unwrap_or(Err(ClientError::Protocol))
     }
 }
 struct Admission<'a> {
+    deadline: Deadline,
     started: Arc<AtomicBool>,
     shared: &'a Shared,
     active: bool,
@@ -474,24 +564,43 @@ impl Write {
 impl Driver {
     pub async fn next(&mut self) -> Option<Write> {
         loop {
-            {
-                let mut s = self.0.state.lock().unwrap();
+            let candidate = {
+                let s = self.0.state.lock().unwrap();
                 if s.phase(self.0.config.limit) == ConnectionState::Closed {
                     return None;
                 }
-                if let Some(bytes) = s
-                    .pending
-                    .values_mut()
-                    .find(|e| e.queued.is_some())
-                    .and_then(|e| {
-                        e.started.store(true, Ordering::Release);
-                        e.queued.take()
-                    })
-                {
-                    return Some(Write(bytes, self.0.clone(), false));
+                s.pending
+                    .iter()
+                    .find(|(_, e)| e.queued.is_some())
+                    .map(|(&id, e)| (id, e.deadline.clone()))
+            };
+            if let Some((id, deadline)) = candidate {
+                // Poll user-supplied clocks outside the connection lock. The shared
+                // future keeps the caller's waker registered across driver probes.
+                if let Some(error) = deadline.now_or_never() {
+                    self.expire(id, error);
+                    continue;
                 }
+                let mut s = self.0.state.lock().unwrap();
+                if let Some(e) = s.pending.get_mut(&id) {
+                    e.started.store(true, Ordering::Release);
+                    return Some(Write(e.queued.take().unwrap(), self.0.clone(), false));
+                }
+                continue;
             }
             self.0.ready.notified().await;
+        }
+    }
+    fn expire(&self, id: u32, error: ClientError) {
+        let mut s = self.0.state.lock().unwrap();
+        if let Some(e) = s.pending.remove(&id) {
+            if let Some(bytes) = e.queued {
+                s.stats.buffered_bytes -= bytes.len();
+            }
+            s.stats.failed += 1;
+            s.stats.timed_out += u64::from(error == ClientError::Timeout);
+            drop(s);
+            let _ = e.reply.send(Err(error));
         }
     }
     pub fn receive(&mut self, bytes: &[u8]) -> Result<(), ClientError> {
@@ -503,6 +612,17 @@ impl Driver {
     }
     fn decode(&self, bytes: &[u8]) -> Result<(), ClientError> {
         let f = Frame::decode(bytes, self.0.config.frame).map_err(|_| ClientError::Protocol)?;
+        let deadline = self
+            .0
+            .state
+            .lock()
+            .unwrap()
+            .pending
+            .get(&f.id)
+            .map(|e| e.deadline.clone());
+        if let Some(error) = deadline.and_then(FutureExt::now_or_never) {
+            self.expire(f.id, error);
+        }
         let mut s = self.0.state.lock().unwrap();
         if f.id > s.highest || s.pending.get(&f.id).is_some_and(|e| e.queued.is_some()) {
             return Err(ClientError::Protocol);

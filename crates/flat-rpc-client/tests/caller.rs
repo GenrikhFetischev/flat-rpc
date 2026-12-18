@@ -240,3 +240,103 @@ async fn cached_reply_counts_as_completed_without_sending() {
     assert_eq!(c.pending_count(), 0);
     assert!(d.next().now_or_never().is_none());
 }
+#[cfg(feature = "tokio-util")]
+#[tokio::test]
+async fn driver_skips_cancelled_request_before_caller_repoll() {
+    let token = tokio_util::sync::CancellationToken::new();
+    let (c, mut d) = Connection::builder().build().unwrap();
+    let mut call = c
+        .call("S.a", &[])
+        .cancellation_token(token.clone())
+        .into_future();
+    assert!(call.as_mut().now_or_never().is_none());
+    token.cancel();
+    assert!(d.next().now_or_never().is_none());
+    assert_eq!(c.pending_count(), 0);
+    assert_eq!(c.stats().buffered_bytes, 0);
+    assert_eq!(call.await, Err(ClientError::Aborted));
+}
+#[tokio::test(start_paused = true)]
+async fn timer_at_handoff_and_reply_does_not_override_settled_calls() {
+    use std::time::Duration;
+    let (c, mut d) = Connection::builder()
+        .timer(tokio::time::sleep)
+        .build()
+        .unwrap();
+    let mut a = c.call("S.a", &[]).into_future();
+    let mut b = c.call("S.b", &[]).into_future();
+    let mut queued = c.call("S.c", &[]).into_future();
+    for call in [&mut a, &mut b, &mut queued] {
+        assert!(call.as_mut().now_or_never().is_none())
+    }
+    d.next().await.unwrap().sent();
+    d.next().await.unwrap().sent();
+    d.receive(&[1, 2, 0, 0, 1, 0, 0, 0]).unwrap();
+    tokio::time::advance(Duration::from_secs(11)).await;
+    assert!(d.next().now_or_never().is_none());
+    d.receive(&[1, 2, 0, 0, 2, 0, 0, 0]).unwrap();
+    assert_eq!(a.await, Ok(vec![]));
+    assert_eq!(b.await, Err(ClientError::Timeout));
+    assert_eq!(queued.await, Err(ClientError::Timeout));
+    assert_eq!(c.stats().timed_out, 2);
+}
+#[tokio::test(start_paused = true)]
+async fn suspended_cache_misses_cannot_win_after_close_or_timeout() {
+    for close in [true, false] {
+        let (c, _d) = Connection::builder()
+            .timer(tokio::time::sleep)
+            .interceptor(|_, _, _| {
+                Box::pin(async {
+                    tokio::task::yield_now().await;
+                    Ok(vec![1])
+                })
+            })
+            .build()
+            .unwrap();
+        let mut call = c.call("S.a", &[]).into_future();
+        assert!(call.as_mut().now_or_never().is_none());
+        if close {
+            c.close().await
+        } else {
+            tokio::time::advance(std::time::Duration::from_secs(11)).await
+        }
+        assert_eq!(
+            call.await,
+            Err(if close {
+                ClientError::Disconnected {
+                    outcome_unknown: false,
+                }
+            } else {
+                ClientError::Timeout
+            })
+        );
+        assert_eq!(c.stats().failed, 1);
+    }
+}
+#[cfg(feature = "tokio-util")]
+#[tokio::test]
+async fn cancellation_before_reply_wins_but_settled_reply_survives_close() {
+    let token = tokio_util::sync::CancellationToken::new();
+    let (c, mut d) = Connection::builder().build().unwrap();
+    let mut a = c
+        .call("S.a", &[])
+        .cancellation_token(token.clone())
+        .into_future();
+    let mut b = c
+        .call("S.b", &[])
+        .cancellation_token(token.clone())
+        .into_future();
+    for call in [&mut a, &mut b] {
+        assert!(call.as_mut().now_or_never().is_none())
+    }
+    d.next().await.unwrap().sent();
+    d.next().await.unwrap().sent();
+    d.receive(&[1, 2, 0, 0, 1, 0, 0, 0]).unwrap();
+    token.cancel();
+    d.receive(&[1, 2, 0, 0, 2, 0, 0, 0]).unwrap();
+    c.close().await;
+    assert_eq!(a.await, Ok(vec![]));
+    assert_eq!(b.await, Err(ClientError::Aborted));
+    assert_eq!(c.stats().failed, 1);
+    assert_eq!(c.stats().completed, 1);
+}

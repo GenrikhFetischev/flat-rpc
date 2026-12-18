@@ -16,7 +16,11 @@ statistics. Poll calls and the driver concurrently on your executor.
   driver on transport loss. Async close ends local admission and waiting.
   The adapter owns physical socket shutdown and host-managed buffering.
 * Dropping a call cancels local waiting. The optional tokio-util feature adds
-  `cancellation_token`. Cancellation and deadlines are polled with the call.
+  `cancellation_token`. The caller polls cancellation and deadlines before resuming hooks.
+  The driver checks them again at write handoff and reply receipt. A settled
+  reply takes precedence over later cancellation. Timers must wake their
+  registered task when ready. Cleanup requires polling the call or driving
+  the transport, with no background task in this crate.
   An already started write can still commit. No automatic replay occurs.
 * Interceptors receive the route, borrowed request body and a single-use next
   future. The first registered hook wraps the rest. The deadline covers the
