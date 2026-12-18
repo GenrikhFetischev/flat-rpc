@@ -118,7 +118,8 @@ checks count toward the handler's limit of 1024 pending authentications.
 
 Deno controls compression and assembles messages before the responder checks
 the decoded frame limit (1 MiB by default). Text closes the socket with code
-4003. Reply admission includes WebSocket `bufferedAmount` alongside queued
+4003. While an asynchronous connection hook runs, one binary frame up to
+1 MiB can wait. A second early frame closes the connection. Reply admission includes WebSocket `bufferedAmount` alongside queued
 framework bytes. OS buffers and peer consumption are invisible. Run
 `npm run test:deno` from the package directory for native loopback tests.
 

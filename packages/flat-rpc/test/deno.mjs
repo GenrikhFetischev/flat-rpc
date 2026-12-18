@@ -117,3 +117,28 @@ Deno.test("shared request sequences admit in order and reply concurrently", asyn
     if (accepted === ids.length) assert.deepEqual(replies, [...ids.slice(1), ids[0]]);
   }
 });
+
+Deno.test("one early request waits for the connection hook", async () => {
+  const rpc = createServer({ onConnect: () => new Promise(resolve => setTimeout(resolve, 50)) })
+    .register(service, { a: x => x });
+  await using host = await listen(rpc);
+  const socket = await host.open();
+  socket.send(request(1));
+  const result = await Promise.race([event(socket, "message"), event(socket, "close")]);
+  assert.equal(result.type, "message");
+  socket.close();
+  await event(socket, "close");
+});
+
+Deno.test("a second early request closes the session without dispatch", async () => {
+  let calls = 0;
+  const rpc = createServer({ onConnect: () => new Promise(() => {}) })
+    .register(service, { a: x => { calls++; return x; } });
+  await using host = await listen(rpc);
+  const socket = await host.open();
+  socket.send(request(1));
+  socket.send(request(2));
+  await event(socket, "close");
+  assert.equal(calls, 0);
+  assert.equal(rpc.stats().connections, 0);
+});

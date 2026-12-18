@@ -39,12 +39,22 @@ export function createUpgradeHandler<State>(rpc: Responder<State>, options: Deno
           close() { socket.close(); },
         });
         socket.onclose = socket.onerror = session.close;
+        // Deno cannot pause reads while the connection hook runs.
+        let ready = false;
+        let early: Uint8Array | undefined;
+        void session.ready.then(() => {
+          ready = true;
+          if (early) void session(early).catch(session.close);
+          early = undefined;
+        }, session.close);
         socket.onmessage = ({ data }) => {
           if (!(data instanceof ArrayBuffer)) {
             socket.close(4003, "binary messages required");
             return void session.close();
           }
-          void session(new Uint8Array(data)).catch(session.close);
+          if (ready) void session(new Uint8Array(data)).catch(session.close);
+          else if (early || data.byteLength > (1 << 20)) void session.close();
+          else early = new Uint8Array(data);
         };
       } catch {
         socket.close();
