@@ -1,11 +1,10 @@
 import { createAuthenticator, type AuthenticationOptions } from "./authentication.js";
-import type { createServer } from "./server.js";
+import { attachSession, type Responder } from "./web-session.js";
 
 declare const Deno: {
   upgradeWebSocket(request: Request, options: { idleTimeout: number }): { socket: WebSocket; response: Response };
 };
 
-type Responder<State> = Pick<ReturnType<typeof createServer<State>>, "connect">;
 export type DenoOptions<State> = AuthenticationOptions<Request, State> & {
   /** Native WebSocket idle timeout in seconds. Zero disables it. */
   idleTimeout?: number;
@@ -34,29 +33,7 @@ export function createUpgradeHandler<State>(rpc: Responder<State>, options: Deno
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
       try {
-        const session = rpc.connect(() => result.state, {}, {
-          get bufferedAmount() { return socket.bufferedAmount; },
-          send(bytes) { socket.send(bytes); },
-          close() { socket.close(); },
-        });
-        socket.onclose = socket.onerror = session.close;
-        // Deno cannot pause reads while the connection hook runs.
-        let ready = false;
-        let early: Uint8Array | undefined;
-        void session.ready.then(() => {
-          ready = true;
-          if (early) void session(early).catch(session.close);
-          early = undefined;
-        }, session.close);
-        socket.onmessage = ({ data }) => {
-          if (!(data instanceof ArrayBuffer)) {
-            socket.close(4003, "binary messages required");
-            return void session.close();
-          }
-          if (ready) void session(new Uint8Array(data)).catch(session.close);
-          else if (early || data.byteLength > (1 << 20)) void session.close();
-          else early = new Uint8Array(data);
-        };
+        attachSession(rpc, socket, result.state);
       } catch {
         socket.close();
       }
