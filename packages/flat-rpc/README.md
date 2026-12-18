@@ -89,3 +89,33 @@ Observer delivery is best effort. `maxPendingEvents` bounds queued and
 unsettled observer callbacks together (default 1,024 per instance).
 Excess notifications increment `stats().droppedEvents`. A successful
 handler whose reply exceeds the available write budget counts as failed.
+
+### Bun hosting
+
+Pass the registered responder to `createBunAdapter` from `flat-rpc/bun`.
+Use the returned callbacks directly or route WebSocket requests to
+`adapter.fetch(request, server)` in an existing host with `adapter.websocket`.
+
+```ts
+const adapter = createBunAdapter(responder, {
+  origins: ["https://app.example.org"],
+  allowMissingOrigin: false,
+  authenticate: request => verifySession(request.headers.get("Cookie")),
+})
+const host = Bun.serve({ port: 8080, ...adapter })
+```
+
+Origins match exactly. Set an explicit policy for clients without Origin.
+Authenticate separately and return connection state or null to deny access.
+Browsers control handshake headers. The adapter limits pending checks to
+1024 and denies after five seconds by default. Unsettled checks retain
+capacity. Bun handles native pings unless you set `sendPings: false`.
+
+Run the Notes and callback tests from the repository root after installing
+workspace dependencies with `npm ci`.
+
+```sh
+cargo build --bin flat-rpc
+npm run build -w flat-rpc
+bun test tests/bun.test.mjs
+```
