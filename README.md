@@ -186,7 +186,29 @@ output = "generated/rpc.ts"
 
 CLI role and output options override individual configuration fields. CLI paths resolve from the working directory. Roles accept `client`, `server` or `both`. Rust defaults to server and TypeScript defaults to client. Rust and TypeScript support all three roles. JavaScript generation remains unavailable.
 
-For TypeScript, `--ts generated --ts-role server` emits `generated/rpc.ts` with a `NotesService` descriptor and a `NotesHandler<State>` interface for the Notes example. Objects and classes can implement handlers with a plain request and optional-to-use call context. Return a plain response or a promise. Blocking synchronous work stalls the event loop. Dispatch is tracked in #67.
+For TypeScript, `--ts generated --ts-role server` emits `generated/rpc.ts` with a `NotesService` descriptor and a `NotesHandler<State>` interface for the Notes example. Objects and classes can implement handlers with a plain request and optional-to-use call context. Return a plain response or a promise. Blocking synchronous work stalls the event loop. Use `--ts-role both` to exercise a generated caller and responder together.
+
+```ts
+import { createClient, NotesService } from "./generated/rpc.js";
+import { createServer, ApplicationError } from "flat-rpc/server";
+import { connectInMemory } from "flat-rpc/testing";
+
+const server = createServer<{ user: string }>().register(NotesService, {
+  get({ key }, ctx) {
+    if (!key) throw new ApplicationError(1001, "Missing key");
+    return { key, text: ctx.state.user };
+  },
+  exists({ key }) { return { exists: !!key }; },
+});
+const connection = connectInMemory(server, () => ({ user: "Ada" }));
+const client = createClient(connection.call);
+await client.notes.get({ key: "welcome" });
+connection.close();
+```
+
+The state factory runs once per call and can capture authenticated connection data. Register middleware with `server.use(layer)` or pass `{ middleware: [layer], methods: { get: { middleware: [otherLayer] } } }` as the third registration argument. Each async layer receives `(ctx, next)`. Use `await next()` once to continue or throw an application error to reject the call. Server layers wrap service layers, which wrap method layers. Request verification runs before the handler.
+
+The current in-memory responder has no handler timeout or disconnect cancellation. The call context exposes `deadline` as `Infinity` and its `signal` stays active. Caller cancellation only stops the caller from waiting.
 
 With `--ts-role both`, import from `rpc-client.js` or `rpc-server.js` to load a single role. They share `rpc-contracts.ts` and the payload bindings. The `rpc.ts` entry point re-exports both roles.
 
