@@ -16,3 +16,13 @@ For editing, run `npx vitepress dev docs`. Keep the published beta snippets self
 ## Publishing
 
 Set GitHub Pages to GitHub Actions and allow main in the github-pages deployment environment. Protect main with required review. The Documentation workflow checks every PR. Pushes to main and manual runs on main deploy the tested output to [Pages](https://genrikhfetischev.github.io/flat-rpc/). After acquiring the deployment lock, the workflow skips superseded commits. Only the separate deployment job has Pages write and OIDC permissions.
+
+## Next playground
+
+The playground bundles the repository runtime and checked-in Notes bindings. The browser only parses JSON input. To refresh the bindings from the repository root, run
+
+```sh
+cargo run --locked -- generate examples/notes/schema.fbs --js website/playground/generated --js-role both
+```
+
+Append `--check` to verify freshness without writing. Chromium switches offline after loading the page to exercise the in-memory calls.

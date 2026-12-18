@@ -1,0 +1,27 @@
+{
+  "version": "0.1.0-beta.1",
+  "entry": "schema.fbs",
+  "inputs": {
+    "schema.fbs": "39e959ff532a2ce2c001df70ab6c2b129cb6bcc47e279d82d6b1a450f01f5261"
+  },
+  "outputs": {
+    "notes/note-key.d.ts": "b9e34cc3efdbe23ebb026a6518adcc4d2db3087ea14efa1c7ebe13772d4bc5fa",
+    "notes/note-key.js": "3e8afbffdc7ed5798f5053ae6232bbaf723fc7a3adfb3c95bfdb6376a9432142",
+    "notes/note-status.d.ts": "332ac599359a8949a90f10d842b53716702dc36588dfb6d028f09dc59a3f5ce0",
+    "notes/note-status.js": "22cf27738f5b1ef1839e2f982bb19e4e4727e967a0bb1140d5d3133fc625d41f",
+    "notes/note.d.ts": "ce6778f1096c087791f9ec5d9427ff86ad6c86ca2bc8741463bf6c600eb645e8",
+    "notes/note.js": "373c6a4d94f1182666520163783da67f67f3ba12840167571124f836cd76c71f",
+    "notes.d.ts": "0402f7f76fa3a59ef3a5b9717fd0b0c27d89d572434fbac0835af830daaa7c04",
+    "notes.js": "103981ccedbc5329e65a1dd72be3184208c9d9779ceed5dfb76e9d0c68e8d975",
+    "rpc-client.d.ts": "8f4dec80136359f029536e089a113402bb08eba56d9c37f27b44bc8812686b0d",
+    "rpc-client.js": "7d6a50a9f07bb684a731d0f6b80c104b19762d4488c3daeffbad7a2a26dc40f9",
+    "rpc-contracts.d.ts": "1d232720151f61a064cfa73d96f6cf57f0ed30c0393a1d564fc7da7d97254696",
+    "rpc-contracts.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+    "rpc-server.d.ts": "922bbf3475631c28e1f4bf9bda5288c8a5612689afd62a5285d2ea8e9e4158e2",
+    "rpc-server.js": "1f8397732273008555101e27aef111b10cf3cf214ac95cbf0e3fdd69b6b5d295",
+    "rpc.d.ts": "c65e94528eec8cf5bdcbfce20b46bb7f41c046893b77049a2ee285bce5f1de3d",
+    "rpc.js": "c65e94528eec8cf5bdcbfce20b46bb7f41c046893b77049a2ee285bce5f1de3d",
+    "schema.d.ts": "7800280e3c67de80a3eaf0865d8677045ac8e530a3d922a3d0880c8ac47d6c3f",
+    "schema.js": "2fcf5e0273d0a6102e9bdea40325ba18874ee25f766a5f7f90081d5126d8d51c"
+  }
+}
