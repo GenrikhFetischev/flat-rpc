@@ -14,14 +14,22 @@ pub fn generate(schema: impl AsRef<Path>) -> Result<(), String> {
 
 pub struct Builder {
     role: Option<Role>,
+    runtime: Option<String>,
 }
 
 /// Configure Rust generation. Omitting the role keeps the server default.
 pub fn configure() -> Builder {
-    Builder { role: None }
+    Builder {
+        role: None,
+        runtime: None,
+    }
 }
 
 impl Builder {
+    pub fn runtime_path(mut self, path: impl Into<String>) -> Self {
+        self.runtime = Some(path.into());
+        self
+    }
     pub fn role(mut self, role: Role) -> Self {
         self.role = Some(role);
         self
@@ -38,10 +46,13 @@ impl Builder {
             rust: Some(PathBuf::from(output).join("rpc.rs")),
             ..Generation::default()
         }
-        .generate_with(Roles {
-            rust: self.role,
-            ..Default::default()
-        })?;
+        .generate_with_runtime(
+            Roles {
+                rust: self.role,
+                ..Default::default()
+            },
+            self.runtime.as_deref(),
+        )?;
         for input in inputs {
             println!("cargo:rerun-if-changed={}", input.display());
         }

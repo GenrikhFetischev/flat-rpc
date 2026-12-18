@@ -76,17 +76,17 @@ impl<'a> Layout<'a> {
         }
     }
 
-    pub fn rust(&self, out: &mut String) {
-        out.push_str("const REQUESTS: &[::flat_rpc_server::verify::Record] = &[\n");
+    pub fn rust(&self, out: &mut String, name: &str, verify: &str) {
+        writeln!(out, "const {name}: &[{verify}::Record] = &[").unwrap();
         for record in self.records.values() {
             writeln!(
                 out,
-                "  ::flat_rpc_server::verify::Record {{ size: {}, align: {}, fields: &[",
+                "  {verify}::Record {{ size: {}, align: {}, fields: &[",
                 record.size, record.align
             )
             .unwrap();
             for f in &record.fields {
-                writeln!(out,"    ::flat_rpc_server::verify::Field {{ slot: {}, required: {}, vector: {}, kind: ::flat_rpc_server::verify::Kind::{} }},",f.offset,f.required,f.vector,self.kind(f).0).unwrap();
+                writeln!(out,"    {verify}::Field {{ slot: {}, required: {}, vector: {}, kind: {verify}::Kind::{} }},",f.offset,f.required,f.vector,self.kind(f).0).unwrap();
             }
             out.push_str("  ] },\n");
         }

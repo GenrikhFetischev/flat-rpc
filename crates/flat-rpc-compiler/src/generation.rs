@@ -132,17 +132,34 @@ impl Generation {
     }
 
     pub fn generate_with(&self, roles: Roles) -> Result<Vec<PathBuf>, String> {
-        self.generate_detailed(roles).map_err(|error| error.message)
+        self.generate_with_runtime(roles, None)
     }
 
-    pub fn generate_detailed(&self, roles: Roles) -> Result<Vec<PathBuf>, CompilerError> {
+    pub fn generate_with_runtime(
+        &self,
+        roles: Roles,
+        runtime: Option<&str>,
+    ) -> Result<Vec<PathBuf>, String> {
+        self.generate_detailed(roles, runtime)
+            .map_err(|error| error.message)
+    }
+
+    pub fn generate_detailed(
+        &self,
+        roles: Roles,
+        runtime: Option<&str>,
+    ) -> Result<Vec<PathBuf>, CompilerError> {
+        if runtime.is_some() && self.rust.is_none() {
+            return Err("Rust runtime path requires Rust output".into());
+        }
+        let runtime = runtime.map(binary_schema::runtime_path).transpose()?;
         for (language, output, role, default, supported) in [
             (
                 "Rust",
                 &self.rust,
                 roles.rust,
                 Role::Server,
-                &[Role::Server][..],
+                &[Role::Server, Role::Client, Role::Both][..],
             ),
             (
                 "TypeScript",
@@ -258,6 +275,34 @@ impl Generation {
                         }
                     }
                     format!("export * from \"./{stem}-client.js\";\nexport * from \"./{stem}-server.js\";\n")
+                }
+                (Language::Rust, _) if roles.rust.is_some() || runtime.is_some() => {
+                    let runtime = runtime.as_deref().unwrap_or("::flat_rpc");
+                    match roles.rust.unwrap_or(Role::Server) {
+                        Role::Server => binary_schema::server(&model, runtime),
+                        Role::Client => binary_schema::client(&model, runtime, false)?,
+                        Role::Both => {
+                            let stem = adapter
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .ok_or("invalid Rust output name")?;
+                            let mut entry = String::new();
+                            for (suffix, source) in [
+                                ("client", binary_schema::client(&model, runtime, true)?),
+                                ("server", binary_schema::server(&model, runtime)),
+                            ] {
+                                let name = format!("{stem}-{suffix}.rs");
+                                let path = adapter.with_file_name(&name);
+                                if files.insert(path.clone(), source.into_bytes()).is_some() {
+                                    return Err(
+                                        format!("conflicting output {}", path.display()).into()
+                                    );
+                                }
+                                entry.push_str(&format!("include!({name:?});\n"));
+                            }
+                            entry
+                        }
+                    }
                 }
                 _ => binary_schema::render(&model, language),
             };

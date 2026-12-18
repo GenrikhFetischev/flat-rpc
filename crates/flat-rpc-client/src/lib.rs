@@ -291,9 +291,27 @@ impl Connection {
         Call {
             #[cfg(feature = "tokio-util")]
             token: None,
-            connection: self,
+            connection: std::borrow::Cow::Borrowed(self),
             route,
-            body,
+            body: body.into(),
+            decode: Ok,
+            timeout: self.shared.config.timeout,
+        }
+    }
+    /// Build a typed call from a packed request and a verified reply decoder.
+    pub fn typed_call<T>(
+        &self,
+        route: &'static str,
+        body: Vec<u8>,
+        decode: fn(Vec<u8>) -> Result<T, ClientError>,
+    ) -> Call<'static, T> {
+        Call {
+            #[cfg(feature = "tokio-util")]
+            token: None,
+            connection: std::borrow::Cow::Owned(self.clone()),
+            route,
+            body: body.into(),
+            decode,
             timeout: self.shared.config.timeout,
         }
     }
@@ -497,15 +515,16 @@ impl Drop for Admission<'_> {
         }
     }
 }
-pub struct Call<'a> {
+pub struct Call<'a, T = Vec<u8>> {
+    decode: fn(Vec<u8>) -> Result<T, ClientError>,
     #[cfg(feature = "tokio-util")]
     token: Option<tokio_util::sync::CancellationToken>,
-    connection: &'a Connection,
+    connection: std::borrow::Cow<'a, Connection>,
     route: &'a str,
-    body: &'a [u8],
+    body: std::borrow::Cow<'a, [u8]>,
     timeout: Duration,
 }
-impl Call<'_> {
+impl<T> Call<'_, T> {
     #[cfg(feature = "tokio-util")]
     pub fn cancellation_token(mut self, t: tokio_util::sync::CancellationToken) -> Self {
         self.token = Some(t);
@@ -516,17 +535,23 @@ impl Call<'_> {
         self
     }
 }
-impl<'a> IntoFuture for Call<'a> {
-    type Output = Reply;
-    type IntoFuture = BoxFuture<'a, Reply>;
+impl<'a, T: 'a> IntoFuture for Call<'a, T> {
+    type Output = Result<T, ClientError>;
+    type IntoFuture = BoxFuture<'a, Self::Output>;
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(self.connection.send(
-            self.route,
-            self.body,
-            self.timeout,
-            #[cfg(feature = "tokio-util")]
-            self.token,
-        ))
+        Box::pin(async move {
+            let reply = self
+                .connection
+                .send(
+                    self.route,
+                    &self.body,
+                    self.timeout,
+                    #[cfg(feature = "tokio-util")]
+                    self.token,
+                )
+                .await?;
+            (self.decode)(reply)
+        })
     }
 }
 struct Guard<'a>(&'a Shared, u32);
@@ -561,8 +586,29 @@ impl Write {
         self.2 = true
     }
 }
-impl Driver {
+/// Outbound stream borrowed from a duplex driver.
+pub struct Outbound<'a>(&'a Driver);
+impl Outbound<'_> {
     pub async fn next(&mut self) -> Option<Write> {
+        self.0.take_next().await
+    }
+}
+/// Inbound sink borrowed from a duplex driver.
+pub struct Inbound<'a>(&'a Driver);
+impl Inbound<'_> {
+    pub fn receive(&mut self, bytes: &[u8]) -> Result<(), ClientError> {
+        self.0.accept(bytes)
+    }
+}
+impl Driver {
+    /// Borrow the two directions separately for duplex adapters.
+    pub fn split(&mut self) -> (Outbound<'_>, Inbound<'_>) {
+        (Outbound(self), Inbound(self))
+    }
+    pub async fn next(&mut self) -> Option<Write> {
+        self.take_next().await
+    }
+    async fn take_next(&self) -> Option<Write> {
         loop {
             let candidate = {
                 let s = self.0.state.lock().unwrap();
@@ -604,6 +650,9 @@ impl Driver {
         }
     }
     pub fn receive(&mut self, bytes: &[u8]) -> Result<(), ClientError> {
+        self.accept(bytes)
+    }
+    fn accept(&self, bytes: &[u8]) -> Result<(), ClientError> {
         let result = self.decode(bytes);
         if result.is_err() {
             self.0.stop(true)

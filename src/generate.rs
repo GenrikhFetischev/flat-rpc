@@ -18,6 +18,8 @@ pub struct Options {
     js: Option<PathBuf>,
     #[arg(long, value_name = "client|server|both")]
     rust_role: Option<Role>,
+    #[arg(long)]
+    rust_runtime_path: Option<String>,
     #[arg(long, value_name = "client|server|both")]
     ts_role: Option<Role>,
     #[arg(long, value_name = "client|server|both")]
@@ -51,6 +53,7 @@ struct Schemas {
 struct Target {
     output: PathBuf,
     role: Option<String>,
+    runtime_path: Option<String>,
 }
 
 impl Options {
@@ -61,6 +64,7 @@ impl Options {
             javascript: self.js_role,
             javascript_output: self.js,
         };
+        let mut runtime = self.rust_runtime_path;
         let mut rust = self.rust;
         let mut typescript = self.ts;
         let schema = if let Some(schema) = self.schema {
@@ -71,6 +75,13 @@ impl Options {
             let config: Config =
                 toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
             let base = path.parent().unwrap();
+            if [&config.typescript, &config.javascript]
+                .iter()
+                .any(|target| target.as_ref().is_some_and(|t| t.runtime_path.is_some()))
+            {
+                return Err("runtime_path is only supported for Rust".into());
+            }
+            runtime = runtime.or_else(|| config.rust.as_ref()?.runtime_path.clone());
             for (target, output, role) in [
                 (config.rust, &mut rust, &mut roles.rust),
                 (config.typescript, &mut typescript, &mut roles.typescript),
@@ -98,7 +109,7 @@ impl Options {
             offline: self.offline,
             check: self.check,
         }
-        .generate_detailed(roles)?;
+        .generate_detailed(roles, runtime.as_deref())?;
         Ok(())
     }
 }
