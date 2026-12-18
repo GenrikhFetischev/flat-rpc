@@ -1,36 +1,26 @@
+import { createAuthenticator, type AuthenticationOptions } from "./authentication.js";
 import type { createServer } from "./server.js";
 
 type Responder<State> = ReturnType<typeof createServer<State>>;
 type Data<State> = { state: State };
 
-export type BunOptions<State> = {
-  origins: readonly string[];
-  allowMissingOrigin: boolean;
-  authenticationTimeoutMs?: number;
-  maxPendingAuthentications?: number;
+export type BunOptions<State> = AuthenticationOptions<Request, State> & {
   sendPings?: boolean;
   perMessageDeflate?: boolean;
   maxPayloadLength?: number;
-} & (undefined extends State ? { authenticate?: Authenticate<State> } : { authenticate: Authenticate<State> });
-
-type Authenticate<State> = (request: Request) => State | null | Promise<State | null>;
+};
 
 export function createBunAdapter<State>(server: Responder<State>, options: BunOptions<State>) {
   const { perMessageDeflate = false, maxPayloadLength = 1 << 20 } = options;
-  const { origins, allowMissingOrigin, authenticate, authenticationTimeoutMs = 5000,
-    maxPendingAuthentications = 1024 } = options;
-  if (!Array.isArray(origins) || typeof allowMissingOrigin !== "boolean") {
-    throw new TypeError("explicit origin policy required");
-  }
-  for (const limit of [authenticationTimeoutMs, maxPendingAuthentications, maxPayloadLength]) {
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 0x7fffffff) throw new RangeError("invalid limit");
+  const check = createAuthenticator<Request, State>(options);
+  if (!Number.isSafeInteger(maxPayloadLength) || maxPayloadLength < 1 || maxPayloadLength > 0x7fffffff) {
+    throw new RangeError("invalid payload limit");
   }
   const drains = new WeakMap<Socket<State>, { bytes: number; resolve(): void }>();
   function release(socket: Socket<State>) {
     drains.get(socket)?.resolve();
     drains.delete(socket);
   }
-  let pending = 0;
   const opening = new WeakMap<Socket<State>, { first?: Uint8Array }>();
   const sessions = new WeakMap<Socket<State>, ReturnType<Responder<State>["connect"]>>();
   return {
@@ -95,28 +85,9 @@ export function createBunAdapter<State>(server: Responder<State>, options: BunOp
       },
     },
     async fetch(request: Request, host: { upgrade(request: Request, options: { data: Data<State> }): boolean }) {
-      const origin = request.headers.get("Origin");
-      const deny = () => new Response(null, { status: 403 });
-      if (origin === null ? !allowMissingOrigin : !origins.includes(origin)) return deny();
-      let state: State | undefined;
-      if (authenticate) {
-        if (pending >= maxPendingAuthentications) return new Response(null, { status: 503 });
-        pending++;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const result = await Promise.race([
-            Promise.resolve().then(() => authenticate(request)).finally(() => { pending--; }),
-            new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), authenticationTimeoutMs); }),
-          ]);
-          if (result === null) return deny();
-          state = result;
-        } catch {
-          return deny();
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-      if (!host.upgrade(request, { data: { state: state as State } })) return new Response(null, { status: 400 });
+      const result = await check(request, request.headers.get("Origin"));
+      if (result.status) return new Response(null, { status: result.status === 401 ? 403 : result.status });
+      if (!host.upgrade(request, { data: { state: result.state } })) return new Response(null, { status: 400 });
     },
   };
 }
