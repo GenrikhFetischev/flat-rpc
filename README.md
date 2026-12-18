@@ -265,7 +265,7 @@ The payload filename follows the schema stem. Keep Rust payload bindings under `
 
 ### Precompiled schemas
 
-For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generated/rpc.rs --ts generated/rpc.ts` emits only the adapters and skips compiler discovery. Produce the BFBS with `flatc -b --schema --bfbs-builtins` so streaming attributes survive validation. Generate companion payloads with `--gen-all --gen-object-api`.
+For an existing payload pipeline, `flat-rpc generate schema.bfbs --rust generated/rpc.rs --ts generated/rpc.ts` emits only the adapters and skips compiler discovery. Produce the BFBS with `flatc -b --schema --bfbs-builtins` so streaming attributes survive validation. Generate companion payloads with `--gen-all --gen-object-api`. With `--js`, the generator invokes flatc even for BFBS input to include the JavaScript payloads and declarations.
 
 ### Migrate from the handwritten compiler
 
