@@ -579,6 +579,14 @@ impl Drop for Write {
     }
 }
 impl Write {
+    /// Interrupt a blocked transport write when the connection shuts down.
+    pub async fn closed(&self) {
+        let stopped = self.1.stopped.notified();
+        if !self.1.state.lock().unwrap().closed {
+            stopped.await;
+        }
+    }
+
     pub fn bytes(&self) -> &[u8] {
         &self.0
     }
