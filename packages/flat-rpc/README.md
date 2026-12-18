@@ -177,3 +177,45 @@ the responder accounts for writes until ws reports completion.
 Write completion does not expose OS buffers or confirm peer consumption.
 Compression is disabled by default. Set `perMessageDeflate: true` to negotiate
 it explicitly. The 1 MiB limit still applies after decompression.
+
+## Bun hosting
+
+Pass the registered responder to `createBunAdapter` from `flat-rpc/bun`.
+Use the returned callbacks directly or route WebSocket requests to
+`adapter.fetch(request, server)` in an existing host with `adapter.websocket`.
+
+```ts
+const adapter = createBunAdapter(responder, {
+  origins: ["https://app.example.org"],
+  allowMissingOrigin: false,
+  authenticate: request => verifySession(request.headers.get("Cookie")),
+})
+const host = Bun.serve({ port: 8080, ...adapter })
+```
+
+Origins match exactly. Set an explicit policy for clients without Origin.
+Authenticate separately and return connection state or null to deny access.
+Browsers control handshake headers. The adapter limits pending checks to
+1024 and denies after five seconds by default. Unsettled checks retain
+capacity. Bun handles native pings unless you set `sendPings: false`.
+
+Compression defaults to off. Set `perMessageDeflate: true` to negotiate
+compression with Bun. The adapter checks decoded messages against
+`maxPayloadLength` (1 MiB by default) before holding at most one frame
+during connection setup. A second frame during setup closes the socket.
+The responder also enforces `maxFrameBytes`. Raise both for larger requests.
+
+The responder counts queued replies and the write awaiting Bun's drain
+callback. The adapter reports additional bytes visible to
+`getBufferedAmount()` where available. Host and kernel buffers outside
+that measurement can exceed the responder's byte budget.
+
+Run the Notes and callback tests from the repository root after installing
+workspace dependencies with `npm ci`.
+
+```sh
+cargo build --bin flat-rpc
+target/debug/flat-rpc flatc
+npm run build -w flat-rpc
+bun test tests/bun.test.mjs
+```
