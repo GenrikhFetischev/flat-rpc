@@ -85,3 +85,30 @@ test("invisible uploads time out without publishing twice", async () => {
   await assert.rejects(release(options), /Missing.*npm/);
   assert.equal(calls, 1);
 });
+
+test("an interrupted workspace upload resumes from the visible subset", async () => {
+  const { options, commands, registry } = rehearsal([]);
+  const run = options.run;
+  options.run = (bin, args) => {
+    commands.push([bin, ...args]);
+    registry.set(names[0], checksum);
+    throw Error("429 Too Many Requests");
+  };
+  await assert.rejects(release(options), /429/);
+  assert.equal(commands.length, 1);
+  options.run = run;
+  await release(options);
+  assert.deepEqual(commands.slice(1).map(cmd => [cmd[0], cmd.at(-1)]), [
+    ["cargo", names[1]], ["npm", "next"],
+  ]);
+});
+
+test("npm publication rechecks registry state after waiting for Cargo visibility", async () => {
+  const { options, commands, registry } = rehearsal([[names[0], checksum]]);
+  options.sleep = async () => {
+    registry.set(names[1], checksum);
+    registry.set("npm", integrity);
+  };
+  await publish(options, "npm");
+  assert.deepEqual(commands, []);
+});

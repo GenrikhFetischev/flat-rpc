@@ -22,14 +22,14 @@ async function inspect({ version, names, read, request, sleep }) {
   }
 
   const tarball = `./flat-rpc-${version}.tgz`;
-  const missing = [];
+  const missingCrates = [];
   for (const name of names) {
     const bytes = read(`target/reference/${name}-${version}.crate`);
     const digest = createHash("sha256").update(bytes).digest("hex");
     const response = await lookup(`https://index.crates.io/fl/at/${name}`);
     const entry = response.status === 404 ? undefined :
       (await response.text()).trim().split("\n").map(line => JSON.parse(line)).find(item => item.vers === version);
-    if (!entry) missing.push(name);
+    if (!entry) missingCrates.push(name);
     else if (entry.cksum !== digest || entry.name !== name || entry.yanked) throw Error("Conflict: " + name);
   }
   const integrity = "sha512-" + createHash("sha512").update(read(tarball)).digest("base64");
@@ -39,31 +39,32 @@ async function inspect({ version, names, read, request, sleep }) {
     if (entry.name !== "flat-rpc" || entry.version !== version || entry.dist?.integrity !== integrity)
       throw Error("Conflict: npm flat-rpc");
   }
-  return { missing, npm: response.status === 404, tarball };
+  return { missingCrates, npmMissing: response.status === 404, tarball };
 }
 
 async function verify(options, includeNpm) {
   for (let attempt = 0; ; attempt++) {
-    const { missing, npm } = await inspect(options);
-    if (includeNpm && npm) missing.push("npm flat-rpc");
-    if (!missing.length) return;
+    const snapshot = await inspect(options);
+    const missing = [...snapshot.missingCrates];
+    if (includeNpm && snapshot.npmMissing) missing.push("npm flat-rpc");
+    if (!missing.length) return snapshot;
     if (attempt === 5) throw Error("Missing packages: " + missing.join(", "));
     await options.sleep(5000 * 2 ** attempt);
   }
 }
 
 export async function publish(options, phase) {
-  const { missing, npm, tarball } = await inspect(options);
   const { run, channel } = options;
   if (phase === "cargo") {
-    if (missing.length) {
-      run("cargo", ["publish", "--locked", ...missing.flatMap(name => ["-p", name])]);
+    const { missingCrates } = await inspect(options);
+    if (missingCrates.length) {
+      run("cargo", ["publish", "--locked", ...missingCrates.flatMap(name => ["-p", name])]);
     }
     return verify(options, false);
   }
   if (phase !== "npm") throw Error("Unknown registry");
-  if (missing.length) await verify(options, false);
-  if (npm) {
+  const { npmMissing, tarball } = await verify(options, false);
+  if (npmMissing) {
     run("npm", ["publish", tarball, "--ignore-scripts", "--access", "public", "--provenance", "--tag", channel]);
   }
   await verify(options, true);
