@@ -48,15 +48,15 @@ jobs:
           persist-credentials: false
       - name: Require both registries to be configured
         env:
-          RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CRATES_FIRST_RELEASE != '' }}
-          NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_FIRST_RELEASE != '' }}
+          RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CARGO_REGISTRY_TOKEN != '' }}
+          NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_TOKEN != '' }}
         run: test "$RUST_READY" = true && test "$NPM_READY" = true
       - id: auth
         if: vars.CRATES_TRUSTED == 'true'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
       - name: Publish Rust workspace in dependency order
         env:
-          CARGO_REGISTRY_TOKEN: ${{ vars.CRATES_TRUSTED == 'true' && steps.auth.outputs.token || secrets.CRATES_FIRST_RELEASE }}
+          CARGO_REGISTRY_TOKEN: ${{ vars.CRATES_TRUSTED == 'true' && steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
         run: |
           test -n "$CARGO_REGISTRY_TOKEN"
           cargo publish --locked --workspace
@@ -81,14 +81,14 @@ jobs:
       - run: npm pack --workspace flat-rpc
       - name: Require both registries to be configured
         env:
-          RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CRATES_FIRST_RELEASE != '' }}
-          NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_FIRST_RELEASE != '' }}
+          RUST_READY: ${{ vars.CRATES_TRUSTED == 'true' || secrets.CARGO_REGISTRY_TOKEN != '' }}
+          NPM_READY: ${{ vars.NPM_TRUSTED == 'true' || secrets.NPM_TOKEN != '' }}
         run: test "$RUST_READY" = true && test "$NPM_READY" = true
       - name: Publish npm tarball
         env:
           CHANNEL: ${{ needs.validate.outputs.channel }}
           TRUSTED: ${{ vars.NPM_TRUSTED }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_FIRST_RELEASE }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ "$TRUSTED" = true ]; then
             unset NODE_AUTH_TOKEN
