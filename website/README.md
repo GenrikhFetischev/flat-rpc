@@ -1,7 +1,18 @@
 # Documentation site
 
-Run `node website/build.mjs` from the repository root. Open `target/pages/index.html` in a browser. The generator embeds the Notes schema, build script and Rust handler from the checkout. The client and manifest in tutorial/ target the published beta.
+Use the repository's Node version, npm, stable Rust, Git and curl. From this directory run
 
-Run `sh examples/notes/check.sh --browser` once to install the example's Playwright and pinned Chromium. Then `node website/test.mjs` rebuilds and checks links, page width, navigation and copy controls.
+```sh
+git fetch origin main:refs/remotes/origin/main tag v0.1.0-beta.1
+npm ci --ignore-scripts
+npx playwright install --only-shell chromium
+npm test
+```
 
-To publish from a reviewed, clean checkout, run `sh website/publish.sh`. This tests the site and pushes a new commit containing only the listed static files to gh-pages. GitHub serves the branch root at https://genrikhfetischev.github.io/flat-rpc/. Merging source changes alone does not deploy. Keep version links, install commands and dependency pins aligned when changing releases.
+The test builds VitePress and serves the production output at the Pages base path. Chromium checks the original five HTML URLs and Next, internal links, navigation, version switching, layout and copy controls. Git checks repository links against the fetched main branch and beta tag. Package links must match the two registry URLs. The test executes shell commands from the rendered tutorials in a temporary directory, including installing the published CLI and cloning the tagged browser example. Run only on trusted code or in an isolated CI runner. Internet access is required.
+
+For editing, run `npx vitepress dev docs`. Keep the published beta snippets self-contained and put unreleased changes in `docs/next.md`. The custom theme preserves the original layout. The site pins VitePress 2 alpha to use Vite 8 independently of the runtime packages.
+
+## Publishing
+
+Set GitHub Pages to GitHub Actions and allow main in the github-pages deployment environment. Protect main with required review. The Documentation workflow checks every PR. Pushes to main and manual runs on main deploy the tested output to [Pages](https://genrikhfetischev.github.io/flat-rpc/). After acquiring the deployment lock, the workflow skips superseded commits. Only the separate deployment job has Pages write and OIDC permissions.
