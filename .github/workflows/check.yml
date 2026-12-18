@@ -79,9 +79,46 @@ jobs:
           channel=$(node scripts/release.mjs --package-channel)
           npm publish --workspace flat-rpc --access public --dry-run --tag "$channel"
 
+  native:
+    name: Native CLI on ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, runner: macos-15 }
+          - { target: darwin-x64, runner: macos-15-intel }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: win32-x64, runner: windows-2025 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: cargo build --release --locked -p flat-rpc-cli
+      - name: Fetch pinned FlatBuffers source for Linux ARM64
+        if: matrix.target == 'linux-arm64'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: google/flatbuffers
+          ref: 2dd7856f43061de02fae4f41470149fe108dd1b8
+          path: target/flatbuffers
+          persist-credentials: false
+      - name: Compile flatc on Linux ARM64
+        if: matrix.target == 'linux-arm64'
+        run: |
+          cmake -S target/flatbuffers -B target/flatbuffers-build -DCMAKE_BUILD_TYPE=Release -DFLATBUFFERS_BUILD_TESTS=OFF
+          cmake --build target/flatbuffers-build --target flatc --parallel 3
+      - run: node scripts/check-native.mjs ${{ matrix.target }}
+
   required:
     if: always()
-    needs: [notes, typescript, packages]
+    needs: [notes, typescript, packages, native]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

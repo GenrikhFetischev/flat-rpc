@@ -1,0 +1,8 @@
+This package includes flatc from Google FlatBuffers 26.12.11, licensed
+under Apache-2.0. See flatc-LICENSE.txt for the license text.
+
+Upstream source and release binaries
+https://github.com/google/flatbuffers/releases/tag/v26.12.11
+
+Linux ARM64 builds flatc from the unmodified upstream source at
+https://github.com/google/flatbuffers/commit/2dd7856f43061de02fae4f41470149fe108dd1b8
