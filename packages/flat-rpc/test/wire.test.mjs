@@ -116,7 +116,7 @@ test("one request decoder per connection permits gaps and rejects reuse and repl
       const bytes = read("get");
       bytes.writeUInt32LE(id, 4);
       if (i < accepted) assert.equal(requests.decode(bytes).id, id);
-      else assert.throws(() => requests.decode(bytes), /invalid frame/);
+      else assert.throws(() => requests.decode(bytes), /increasing call ID/);
     });
   }
   for (const file of ["note", "error"]) {

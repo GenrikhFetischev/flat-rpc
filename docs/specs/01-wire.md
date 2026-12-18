@@ -33,7 +33,7 @@ A transport adapter delivers exactly one binary message per read, in send order.
 
 Write completion means local acceptance. Honor host backpressure and bound framework queues. Report observable queued bytes through JavaScript `bufferedAmount`. Stop delivery on close and release host resources. Reconnection creates fresh runtime state without replay.
 
-Use one `RequestDecoder` per responder connection in Rust or JavaScript. Decode in delivery order before admission. Request IDs must increase strictly, including across rejected calls. Allow gaps because cancellation can prevent transmission. Close on decode failure, including replies in the request direction. Callers allow replies to arrive out of order and match them by call ID.
+Use one `RequestDecoder` per responder connection in Rust or JavaScript. Decode in delivery order before admission. Call IDs on requests must increase strictly, including across rejected calls. Allow gaps because cancellation can prevent transmission. Close on decode failure, including replies in the request direction. Callers allow replies to arrive out of order and match them by call ID.
 
 ## Error replies
 

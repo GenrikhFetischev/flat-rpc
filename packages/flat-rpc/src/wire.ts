@@ -66,7 +66,7 @@ export class RequestDecoder {
   decode(bytes: Uint8Array, limit = defaultLimit) {
     const frame = decode(bytes, limit);
     if (frame.kind !== "request" || frame.id <= this.#highest) {
-      throw new RangeError("invalid frame: expected increasing request ID");
+      throw new RangeError("invalid frame: expected increasing call ID");
     }
     this.#highest = frame.id;
     return frame;
