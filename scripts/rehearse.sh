@@ -36,6 +36,13 @@ cargo install --debug --root "$tmp/tools" --path "flat-rpc-cli-$version" --confi
 export FLAT_RPC_CLI="$tmp/tools/bin/flat-rpc"
 FLATC=$("$FLAT_RPC_CLI" flatc --offline)
 export FLATC
+# Test the installed CLI and registry-style manifests against extracted crates.
+"$FLAT_RPC_CLI" init echo --caller rust --responder rust --transport in-memory
+(
+  cd echo
+  PATH="$tmp/tools/bin:$PATH" python3 verify.py >reply.txt
+  grep -qx hello reply.txt
+)
 cat > Cargo.toml <<TOML
 [package]
 name = "installed-notes"

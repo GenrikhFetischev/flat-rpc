@@ -1,0 +1,15 @@
+{
+  "name": "echo-demo",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "flat-rpc": @RUNTIME@,
+    "flatbuffers": "25.9.23",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/ws": "^8",
+    "typescript": "7.0.2"
+  }
+}

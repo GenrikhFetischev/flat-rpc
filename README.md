@@ -6,6 +6,26 @@ Generate a typed TypeScript client and async Rust handlers from FlatBuffers serv
 
 Start with the [Notes CRUD quickstart](examples/notes/QUICKSTART.md) to run two browser sessions and add a method in a scratch schema.
 
+## Scaffold an Echo app
+
+Use a fresh destination in an existing directory. From this checkout on macOS or Linux, install current stable Rust, Node.js 22+ with npm and Python 3.9+. Run these commands in a POSIX shell.
+
+```sh
+cargo build --locked -p flat-rpc-cli
+npm ci
+npm run build --workspace flat-rpc
+export PATH="$PWD/target/debug:$PATH"
+flat-rpc init ../echo-demo --local-runtime . --caller typescript --responder rust --transport websocket
+cd ../echo-demo
+python3 verify.py
+```
+
+Verification generates bindings from `schema.fbs` and `flat-rpc.toml`, installs dependencies, builds the app and prints `hello` after a successful call. WebSocket verification starts a temporary loopback responder on an OS-assigned port. Use this unauthenticated example for local development only.
+
+Omit the caller, responder and transport flags for prompts. Either role can use `rust` or `typescript` (aliases `ts`, `javascript`, `js`). JavaScript examples compile strict TypeScript to Node.js ESM. Choose `websocket` for any pairing or `in-memory` for two roles in one language. Rust-only apps need no npm setup, and TypeScript-only apps need no Cargo after CLI installation.
+
+Keep `--local-runtime .` for development. It records the checkout location in the generated manifests. Omitting it pins registry dependencies to the CLI version for synchronized releases. The published beta lacks the new APIs.
+
 ## Run the example
 
 Use stable Rust, Node 26.15.1 LTS (see .node-version) with npm, and either a local flatc 26.12.11 or curl for the first compiler download. From the repository root run
