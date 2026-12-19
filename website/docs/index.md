@@ -1,18 +1,34 @@
 ---
-title: Call Rust from TypeScript
+title: Call server methods from your client
 ---
 
-<p class="intro">flat-rpc turns a FlatBuffers schema into a typed TypeScript client and a Rust service interface. You write the Rust handler and call it from TypeScript with <code>await</code>.</p>
+<p class="intro">flat-rpc is a framework for type-safe remote procedure calls (RPC). Define a service once in a FlatBuffers schema, and flat-rpc generates a client you can call and a server interface you implement.</p>
 
-<div class="flow" aria-label="Reading a note from a Rust service">
-  <div><strong>TypeScript caller</strong><code>await notes.get({ key: "hello" })</code></div>
+Imagine you’re building a notes app. The client needs to fetch a note by key, and the server knows how to find it. With flat-rpc, both sides get their request and reply types from the same definition.
+
+<div class="flow" aria-label="A client requests a note by key and the server returns its text">
+  <div><strong>Client</strong><code>await notes.get({ key: "hello" })</code></div>
   <span aria-hidden="true">→</span>
-  <div><strong>Rust handler</strong><code>Store::get</code></div>
+  <div><strong>Server</strong><code>Look up "hello"</code></div>
   <span aria-hidden="true">→</span>
-  <div><strong>Reply · note.text</strong><samp>"Hello from Rust"</samp></div>
+  <div><strong>Reply · note.text</strong><samp>"Buy coffee"</samp></div>
 </div>
 
-Here, the Rust handler looks up a note and returns it. The TypeScript caller reads its text from `note.text`. flat-rpc handles binary encoding, routes the request and matches the reply to the waiting call, even when several calls share one WebSocket.
+You write the lookup. flat-rpc encodes the request as binary data, routes it to the right handler and matches the reply to the waiting call.
+
+## When is flat-rpc a good fit?
+
+It works well when you control both sides of an application and make frequent calls that each need one reply.
+
+- **Interactive web apps** can load, search and save records concurrently over one WebSocket.
+- **Desktop apps** can call a local engine in another process through the same typed interface.
+- **Internal services** can share a schema and catch mismatched types when they regenerate and compile their code.
+
+If clients need a continuous stream of updates, plan a separate channel for those events. flat-rpc currently supports one request and one reply per call.
+
+## Supported languages
+
+The published beta generates a **TypeScript client** and a **Rust server** interface. In [Next](./next.md), the unreleased version, you can use Rust or TypeScript on either side, including the same language for both.
 
 <div class="actions">
   <a class="cta" href="tutorial.html">Build the Notes example →</a>
@@ -49,7 +65,4 @@ if ((await notes.exists(key)).exists) {
 ~~~
 
 
-## Where it fits
-
-<p>Use this experimental beta for unary calls with one request and one reply. Start with a local process or use the included WebSocket transport for concurrent browser calls. Streaming is unsupported. Your application owns persistence, authentication and TLS.</p>
-<p>Already running a service? Jump to <a href="browser.html">browser integration</a> or check <a href="reference.html">schema support</a>.</p>
+Your application owns persistence, authentication and TLS. See [browser integration](./browser.md) and [schema support](./reference.md) for details.

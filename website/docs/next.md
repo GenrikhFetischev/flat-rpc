@@ -1,10 +1,10 @@
 ---
-title: Call between Rust and TypeScript
+title: Make your first remote call
 ---
 
-<p class="intro">With flat-rpc, a TypeScript app can call a Rust service, or a Rust app can call TypeScript. Define a method in a FlatBuffers schema and generate the typed caller and responder bindings from it.</p>
+<p class="intro">Build a client and a server that share one FlatBuffers schema. flat-rpc generates the code that lets the client call a server method and receive a typed reply.</p>
 
-In this tutorial you’ll run two processes. The caller sends a message over WebSocket, the Echo handler returns it, and the caller prints <code>hello</code>. Both processes can also use the same language.
+In this tutorial you’ll run two processes. The caller sends a message over WebSocket, the Echo handler returns it, and the caller prints <code>hello</code>. Choose Rust or TypeScript independently for each process.
 
 Try the [RPC playground](./playground.md) to edit a request, inspect its binary frames and trigger a timeout in your browser.
 
