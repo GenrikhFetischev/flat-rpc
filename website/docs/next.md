@@ -1,12 +1,14 @@
 ---
-title: Next (unreleased)
+title: Call between Rust and TypeScript
 ---
 
-The development branch targets support for Rust and TypeScript in either role. Each connection has one caller and one responder. APIs and generated bindings may change before release.
+<p class="intro">With flat-rpc, a TypeScript app can call a Rust service, or a Rust app can call TypeScript. Define a method in a FlatBuffers schema and generate the typed caller and responder bindings from it.</p>
+
+In this tutorial you’ll run two processes. The caller sends a message over WebSocket, the Echo handler returns it, and the caller prints <code>hello</code>. Both processes can also use the same language.
 
 Try the [RPC playground](./playground.md) to edit a request, inspect its binary frames and trigger a timeout in your browser.
 
-For the published release, follow the [beta tutorial](./tutorial.md). The [parity plan](https://github.com/GenrikhFetischev/flat-rpc/blob/main/docs/specs/08-parity.md) tracks upcoming changes.
+Next is unreleased and its APIs may change. For the published TypeScript-to-Rust workflow, follow the [beta tutorial](./tutorial.md). See the [parity plan](https://github.com/GenrikhFetischev/flat-rpc/blob/main/docs/specs/08-parity.md) for upcoming changes.
 
 ## Scaffold and verify an Echo app
 

@@ -1,16 +1,27 @@
 ---
-title: One schema. Two languages.
+title: Call Rust from TypeScript
 ---
 
-<p class="intro">Call async Rust handlers from TypeScript. Define each operation once in FlatBuffers and generate both sides of the call.</p>
-<a class="cta" href="tutorial.html">Make your first call →</a>
-<div class="flow" aria-label="A Get call from TypeScript to Rust">
-<div>TypeScript<b>notes.get</b></div><span>NoteKey →<br>← Note</span><div>Rust<b>Store::get</b></div>
+<p class="intro">flat-rpc turns a FlatBuffers schema into a typed TypeScript client and a Rust service interface. You write the Rust handler and call it from TypeScript with <code>await</code>.</p>
+
+<div class="flow" aria-label="Reading a note from a Rust service">
+  <div><strong>TypeScript caller</strong><code>await notes.get({ key: "hello" })</code></div>
+  <span aria-hidden="true">→</span>
+  <div><strong>Rust handler</strong><code>Store::get</code></div>
+  <span aria-hidden="true">→</span>
+  <div><strong>Reply · note.text</strong><samp>"Hello from Rust"</samp></div>
 </div>
 
-## How does the responder choose a handler?
+Here, the Rust handler looks up a note and returns it. The TypeScript caller reads its text from `note.text`. flat-rpc handles binary encoding, routes the request and matches the reply to the waiting call, even when several calls share one WebSocket.
 
-<p>These methods accept the same input. One returns a note. The other answers a yes-or-no question.</p>
+<div class="actions">
+  <a class="cta" href="tutorial.html">Build the Notes example →</a>
+  <a href="playground.html">Try the Next playground</a>
+</div>
+
+## Define the service once
+
+Both methods below accept a note key. The schema tells the client that <code>get</code> returns a note and <code>exists</code> returns a status.
 
 ~~~ schema.fbs
 namespace notes;
@@ -25,7 +36,9 @@ rpc_service Notes {
 }
 ~~~
 
-<p>The generated client sends a fully qualified route alongside the binary payload. For <code>notes.get</code>, that route is <code>notes.Notes.Get</code>. The Rust router selects the handler by name before decoding the request.</p>
+## Call the generated methods
+
+The generated client sends a method name alongside the binary payload. For <code>notes.get</code>, that route is <code>notes.Notes.Get</code>. The Rust router uses it to distinguish two methods that accept the same input.
 
 ~~~ TypeScript · inside an async function
 const notes = createNotesClient(connection.call);

@@ -72,6 +72,22 @@ try {
   await page.waitForURL(base + "index.html");
   await page.getByLabel("Version").selectOption("Next");
   await page.waitForURL(base + "next.html");
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  const width = page.getByLabel("Reading width");
+  const articleWidth = () => page.locator("main").evaluate(node => node.clientWidth);
+  const standard = await articleWidth();
+  assert(standard >= 1000);
+  await width.selectOption("compact");
+  assert(await articleWidth() < standard);
+  await width.selectOption("wide");
+  assert(await articleWidth() > 1400);
+  await page.reload();
+  await page.locator('.layout[data-width="wide"]').waitFor();
+  assert.equal(await width.inputValue(), "wide");
+  await page.setViewportSize({ width: 360, height: 800 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await width.selectOption("standard");
   checkLinks(links);
   await examples(page, base);
 } finally {
