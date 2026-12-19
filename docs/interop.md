@@ -6,6 +6,7 @@ The [Check workflow](../.github/workflows/check.yml) tests the artifacts built f
 
 | Check | Coverage |
 | --- | --- |
+| [Next tutorials](../website/docs/next.md) | The package rehearsal runs all four WebSocket pairings with the installed CLI and extracted runtimes. The [host walkthrough](../website/docs/hosts.md) uses the delivery npm tarball and a compiled TypeScript caller against Node.js, Bun, Deno and local Workers. |
 | [Current applications](../tests/matrix/run.mjs) | Rust and Node callers plus Chromium, Firefox and WebKit each call Rust, Node, Bun, Deno and Workers responders over WebSocket. The Workers test uses Miniflare with workerd and compatibility date 2026-07-30. |
 | [Published beta](../tests/upgrades/run.sh) | The actual 0.1.0-beta.1 TypeScript caller calls current JavaScript and Rust responders. Current Rust and TypeScript callers call the published beta Rust responder. Each path must return `hello`. |
 | [Native installation](../scripts/native-test.mjs) | On each [native target](native-cli.md), npm discovers the platform dependency. The test runs the installed executable without Cargo, generates Rust, TypeScript and JavaScript, checks offline reuse and scaffolds a mixed-language app. JavaScript emit uses curl and tar to provision the pinned TypeScript emitter on first use. |
@@ -27,6 +28,7 @@ npm install --prefix "$PWD/target/hosts" bun@1.4.5 deno@2.9.9
 export PATH="$PWD/target/hosts/node_modules/.bin:$PATH"
 sh scripts/compiler-consumer.sh 6.0.3
 sh scripts/compiler-consumer.sh 7.1.2
+node website/hosts.mjs
 node tests/matrix/run.mjs
 sh tests/upgrades/run.sh
 ```

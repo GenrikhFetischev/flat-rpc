@@ -228,6 +228,7 @@ jobs:
         run: |
           bun --version
           deno --version
+          node website/hosts.mjs
           node tests/matrix/run.mjs
       - name: Exercise upgrades from the published beta
         run: sh tests/upgrades/run.sh
