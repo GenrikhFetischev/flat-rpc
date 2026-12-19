@@ -42,6 +42,7 @@ export async function playground(page, base) {
     );
     await page.getByText("Inspect source").click();
     await page.getByText(/rpc_service Notes/).waitFor();
+    await page.locator("details code span[style]").first().waitFor();
     await page.getByLabel("Source file").selectOption("call.js");
     await page.locator("code").filter({ hasText: "createServer" }).waitFor();
     for (const invalid of ["{", "null", '{"key":1}']) {

@@ -2,16 +2,12 @@
 import { ref, watch, onMounted } from "vue";
 import { decode } from "flat-rpc/wire";
 import { call, delayMs, timeoutMs } from "./call.js";
-import schema from "../../examples/notes/schema.fbs?raw";
-import implementation from "./call.js?raw";
-import caller from "./generated/rpc-client.js?raw";
-import responder from "./generated/rpc-server.js?raw";
 
 const sources = {
-  "schema.fbs": schema,
-  "call.js": implementation,
-  "rpc-client.js": caller,
-  "rpc-server.js": responder,
+  "schema.fbs": "schema",
+  "call.js": "implementation",
+  "rpc-client.js": "caller",
+  "rpc-server.js": "responder",
 };
 const file = ref("schema.fbs");
 const input = ref('{\n  "key": "welcome"\n}');
@@ -141,12 +137,7 @@ onMounted(run);
         <option v-for="(_, name) in sources" :key="name">{{ name }}</option>
       </select></label
     >
-    <figure>
-      <figcaption>
-        {{ file }}<button type="button" aria-live="polite">Copy</button>
-      </figcaption>
-      <pre tabindex="0"><code>{{ sources[file] }}</code></pre>
-    </figure>
+    <slot :name="sources[file]" />
   </details>
 </template>
 
@@ -243,7 +234,8 @@ section p {
 details label {
   margin-top: 14px;
 }
-details pre {
+details :deep(pre) {
+  max-height: 320px;
   white-space: pre;
 }
 @media (max-width: 950px) {
