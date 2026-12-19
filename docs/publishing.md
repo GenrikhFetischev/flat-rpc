@@ -13,7 +13,7 @@
 
 ## Release procedure
 
-1. Update all seven Cargo versions, exact internal requirements, the npm runtime version and lockfiles together. Keep the wire version independent. Run the rehearsal below and merge the reviewed change to main.
+1. Update all eight Cargo versions, exact internal requirements, the npm runtime version, lockfiles and playground generation manifest together. Keep the wire version independent. Run the rehearsal below and merge the reviewed change to main.
 2. In [GitHub Releases](https://github.com/GenrikhFetischev/flat-rpc/releases/new), select that main commit and create the matching tag, for example `v0.1.0`. For a version such as `0.1.0-beta.1`, use `v0.1.0-beta.1` and tick the prerelease box. Publish only when ready.
 3. The workflow verifies ancestry, version and prerelease status, then runs the full CI suite including dry runs. Review the exact commit, workflow and package contents before approving the publish job in [Actions](https://github.com/GenrikhFetischev/flat-rpc/actions/workflows/release.yml). Cargo publishes the workspace in dependency order. npm publishes the tarball with provenance under `next` for prereleases and `latest` for stable releases.
 4. Verify registry versions and installed clients. The publish job checks both registries before uploading, selects missing crates in one Cargo invocation and checks the full set again after npm. Each existing version must match the packed archive (Cargo sparse index SHA-256 or npm SHA-512 integrity). A yanked crate or digest conflict stops publication. Investigate the tag, toolchain and package contents before preparing a new coordinated version. Never overwrite a released version.

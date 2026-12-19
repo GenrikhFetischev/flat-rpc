@@ -28,7 +28,9 @@ If clients need a continuous stream of updates, plan a separate channel for thos
 
 ## Supported languages
 
-The published beta generates a **TypeScript client** and a **Rust server** interface. In [Next](./next.md), the unreleased version, you can use Rust or TypeScript on either side, including the same language for both.
+The **0.2 alpha** supports **Rust and TypeScript** on either side. You can run a Rust client against a TypeScript server or use the same language for both. The [Next tutorials](./next.md) use the development checkout to show all four combinations.
+
+The **0.1 beta** tutorial below uses a TypeScript client and a Rust server.
 
 <div class="actions">
   <a class="cta" href="tutorial.html">Build the Notes example →</a>
