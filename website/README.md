@@ -13,7 +13,9 @@ The test builds VitePress and serves the production output at the Pages base pat
 
 For editing, run `npx vitepress dev docs`. Keep the published beta snippets self-contained and put unreleased changes in the Next pages. The custom theme preserves the original layout. The site pins VitePress 2 alpha to use Vite 8 independently of the runtime packages.
 
-On desktop, use the header’s Width menu to choose Compact, Standard or Full width. The site remembers this choice in the browser across both versions. Small screens use the available width automatically.
+On desktop, use the header’s Width menu to choose Compact, Standard or Full width. The site remembers this choice in the browser across versions. Small screens use the available width automatically.
+
+The version selector separates the published beta, the [alpha.2 registry quickstart](docs/alpha.md) and Next. The site test installs both published CLIs into temporary directories and runs the examples from the rendered pages.
 
 ## Next tutorials
 
