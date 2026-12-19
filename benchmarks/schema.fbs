@@ -1,0 +1,3 @@
+table Child { name:string; }
+table Item { id:uint; child:Child; values:[uint]; }
+rpc_service Echo { RoundTrip(Item):Item; }
