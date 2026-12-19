@@ -38,7 +38,7 @@ Use `required` for branch protection. It runs even after upstream failures and r
 
 The separate [Reliability workflow](../reliability.md) runs bounded Node properties and calibration on PRs, with longer mutation fuzzing and endurance runs nightly.
 
-The [target matrix](08-parity.md#supported-environments-and-consumers-q86q88-q91) still needs more hosts and browsers, dependency compatibility, native installs and independent upgrades. Track recovery and registry verification in [#60](https://github.com/GenrikhFetischev/flat-rpc/issues/60).
+See [interoperability checks](../interop.md) for current host, browser and upgrade coverage against the [target matrix](08-parity.md#supported-environments-and-consumers-q86q88-q91). Track recovery and registry verification in [#60](https://github.com/GenrikhFetischev/flat-rpc/issues/60).
 
 ## Release train
 

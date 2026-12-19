@@ -13,3 +13,12 @@ test("failure artifact replays the smallest remaining trigger", async t => {
   assert.deepEqual(failure, { name: "example", values: [9] });
   await assert.rejects(property(failure.values), /nine/);
 });
+
+test("unexpected decoder RangeErrors remain failures", async () => {
+  const { acceptOrReject } = await import("./harness.mjs");
+  for (const kind of ["payload", "frame"]) {
+    assert.throws(() => acceptOrReject(kind, () => {
+      throw new RangeError("Offset is outside the bounds of the DataView");
+    }), /outside the bounds/);
+  }
+});
