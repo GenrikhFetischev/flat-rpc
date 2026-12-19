@@ -217,7 +217,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flat-rpc"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "flat-rpc-client",
  "flat-rpc-core",
@@ -227,14 +227,14 @@ dependencies = [
 
 [[package]]
 name = "flat-rpc-build"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "flat-rpc-compiler",
 ]
 
 [[package]]
 name = "flat-rpc-client"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "flat-rpc-core",
  "futures-timer",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "flat-rpc-compiler"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "convert_case",
  "flatbuffers-reflection",
@@ -257,14 +257,14 @@ dependencies = [
 
 [[package]]
 name = "flat-rpc-core"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "flatbuffers 26.12.11",
 ]
 
 [[package]]
 name = "flat-rpc-server"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "flat-rpc-core",
  "futures-util",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "flat-rpc-websocket"
-version = "0.2.0-alpha.1"
+version = "0.2.0-alpha.2"
 dependencies = [
  "flat-rpc-client",
  "flat-rpc-server",

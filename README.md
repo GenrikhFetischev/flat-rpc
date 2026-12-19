@@ -2,7 +2,7 @@
 
 [Documentation](https://genrikhfetischev.github.io/flat-rpc/) · [Build your first RPC](https://genrikhfetischev.github.io/flat-rpc/tutorial.html)
 
-Generate a typed TypeScript client and async Rust handlers from FlatBuffers services. Experimental unary RPC. The [notes example](examples/notes/schema.fbs) routes two operations with the same request table by their fully qualified method names.
+Generate a typed client and server interface from one FlatBuffers schema. The experimental 0.2 alpha supports Rust and TypeScript in either role. The [notes example](examples/notes/schema.fbs) routes two operations with the same request table by their fully qualified method names.
 
 Start with the [Notes CRUD quickstart](examples/notes/QUICKSTART.md) to run two browser sessions and add a method in a scratch schema.
 
@@ -26,7 +26,7 @@ Verification generates bindings from `schema.fbs` and `flat-rpc.toml`, installs 
 
 Omit the caller, responder and transport flags for prompts. Either role can use `rust` or `typescript` (aliases `ts`, `javascript`, `js`). JavaScript examples compile strict TypeScript to Node.js ESM. Choose `websocket` for any pairing or `in-memory` for two roles in one language. Rust-only apps need no npm setup, and TypeScript-only apps need no Cargo after CLI installation.
 
-Keep `--local-runtime .` for development. It records the checkout location in the generated manifests. Omitting it pins registry dependencies to the CLI version for synchronized releases. The published beta lacks the new APIs.
+Keep `--local-runtime .` for development. It records the checkout location in the generated manifests. Omitting it pins registry dependencies to the CLI version for synchronized releases. The 0.1 beta supports a TypeScript caller and Rust responder. Both roles are available in both languages from 0.2.0-alpha.1. The `flat-rpc verify` command requires 0.2.0-alpha.2 or later.
 
 For npm installation without Cargo on the consumer machine, see the [native CLI packaging preview](docs/native-cli.md).
 
