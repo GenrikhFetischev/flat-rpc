@@ -8,7 +8,7 @@ Start with the [Notes CRUD quickstart](examples/notes/QUICKSTART.md) to run two 
 
 ## Scaffold an Echo app
 
-Use a fresh destination in an existing directory. From this checkout on macOS or Linux, install current stable Rust, Node.js 22+ with npm and Python 3.9+. Run these commands in a POSIX shell.
+Use a fresh destination in an existing directory. From this checkout on macOS or Linux, install current stable Rust and Node.js 22+ with npm. Run these commands in a POSIX shell.
 
 ```sh
 cargo build --locked -p flat-rpc-cli
@@ -17,7 +17,7 @@ npm run build --workspace flat-rpc
 export PATH="$PWD/target/debug:$PATH"
 flat-rpc init ../echo-demo --local-runtime . --caller typescript --responder rust --transport websocket
 cd ../echo-demo
-python3 verify.py
+flat-rpc verify
 ```
 
 Verification generates bindings from `schema.fbs` and `flat-rpc.toml`, installs dependencies, builds the app and prints `hello` after a successful call. WebSocket verification starts a temporary loopback responder on an OS-assigned port. Use this unauthenticated example for local development only.

@@ -40,7 +40,7 @@ export FLATC
 "$FLAT_RPC_CLI" init echo --caller rust --responder rust --transport in-memory
 (
   cd echo
-  PATH="$tmp/tools/bin:$PATH" python3 verify.py >reply.txt
+  "$FLAT_RPC_CLI" verify >reply.txt
   grep -qx hello reply.txt
 )
 cat > Cargo.toml <<TOML

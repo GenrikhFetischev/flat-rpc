@@ -1,6 +1,7 @@
 mod compatibility;
 mod generate;
 mod init;
+mod verify;
 
 use clap::Parser;
 
@@ -27,6 +28,8 @@ enum Format {
 enum Command {
     /// Scaffold a runnable Echo application.
     Init(init::Options),
+    /// Build and run the Echo application created by flat-rpc init.
+    Verify,
     /// Check schema evolution in both upgrade directions.
     CheckCompatibility(compatibility::Options),
     /// Generate Rust and TypeScript bindings from a schema or flat-rpc.toml.
@@ -88,6 +91,11 @@ fn main() {
     let json = cli.json || matches!(cli.format, Some(Format::Json));
     let result = match cli.command {
         Command::Init(options) => options.run(json).map_err(Into::into),
+        Command::Verify => verify::run(json).map(|()| {
+            if json {
+                println!("{}", serde_json::json!({"success":true,"diagnostics":[]}));
+            }
+        }),
         Command::CheckCompatibility(options) => options.run().map(|report| {
             if json {
                 println!("{}", serde_json::to_string(&report).unwrap());

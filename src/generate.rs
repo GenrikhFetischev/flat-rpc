@@ -2,7 +2,7 @@ use flat_rpc_compiler::{Generation, Role, Roles};
 use serde::Deserialize;
 use std::{fs, path::PathBuf};
 
-#[derive(clap::Args, Debug)]
+#[derive(clap::Args, Debug, Default)]
 pub struct Options {
     /// Source schema or precompiled BFBS. Omit to use flat-rpc.toml.
     schema: Option<PathBuf>,
