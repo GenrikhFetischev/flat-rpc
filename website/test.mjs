@@ -59,6 +59,17 @@ try {
         upcoming.includes(name) ? "Next" : "0.1.0-beta.1",
       );
       if (name !== "playground") {
+        const examples = page.locator("figure code");
+        for (const example of await examples.all()) {
+          const label = await example.evaluate(node =>
+            node.closest("figure").querySelector("figcaption").firstChild.textContent.trim(),
+          );
+          if (["Expected output", "Last four lines"].includes(label)) continue;
+          const colors = await example.evaluate(node =>
+            [...new Set([...node.querySelectorAll("span")].map(span => getComputedStyle(span).color))],
+          );
+          assert(colors.length > 1, label + " should have syntax highlighting");
+        }
         await page.locator("figure button").first().click();
         await page
           .getByRole("button", { name: /Copied|Selected/ })

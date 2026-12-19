@@ -19,6 +19,8 @@ On desktop, use the header’s Width menu to choose Compact, Standard or Full wi
 
 The package and interoperability jobs execute the labeled code blocks from [First calls](docs/next.md) and [JavaScript hosts](docs/hosts.md). Keep each label unique within its page. From the repository root, build the CLI, run `target/debug/flat-rpc flatc` and `npm ci --ignore-scripts`, then run `sh scripts/rehearse.sh` to test the four pairings. Follow the [packed interoperability setup](../docs/interop.md) to run `node website/hosts.mjs` with the delivery tarball, Bun and Deno. Both checks use temporary consumer projects.
 
+VitePress highlights code at build time. The theme uses file extensions and the TypeScript label to identify source examples. Command blocks default to shell syntax. Keep expected output as plain text. The playground imports its source files through VitePress snippets so the highlighted code works offline.
+
 ## First-call trial
 
 For [#99](https://github.com/GenrikhFetischev/flat-rpc/issues/99), ask a developer new to flat-rpc to follow First calls on a supported environment. Prepare the prerequisites and build the checkout first. Start timing when the developer begins project initialization. Include retries and troubleshooting. Stop at the first successful `hello` and compare the elapsed time with five minutes.
