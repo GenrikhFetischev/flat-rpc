@@ -38,6 +38,8 @@ no historical regression estimate.
 
 ## Method and limitations
 
+The JSON codec uses the generated Item input contract at compile time. JSON parsing does not validate the shape at runtime.
+
 - Headless Chromium calls Node on IPv4 loopback via binary WebSockets without
   compression or TLS. Each case gets a fresh page and one persistent connection,
   one outstanding call, 100 warmups and 1,000 timed calls. Both sides decode

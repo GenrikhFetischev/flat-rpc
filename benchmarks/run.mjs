@@ -17,6 +17,10 @@ execFileSync("target/debug/flat-rpc", [
   "--ts-role",
   "both",
 ]);
+execFileSync("node_modules/.bin/tsc", [
+  "--noEmit", "--strict", "--allowJs", "--checkJs", "--target", "es2022",
+  "--module", "nodenext", "benchmarks/JSON.mjs",
+], { stdio: "inherit" });
 process.chdir("benchmarks");
 const rows = [];
 const smoke = process.argv.includes("--smoke");
