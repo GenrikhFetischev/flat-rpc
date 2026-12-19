@@ -37,6 +37,7 @@ function verify(bytes: Uint8Array, layout: Layout, root: number) {
   function pointer(at: number) {
     const delta = u32(at);
     check(delta >= 4 && delta <= 0x7fffffff && delta % 4 === 0);
+    check(at + delta + 4 <= bytes.length);
     return at + delta;
   }
 
@@ -87,10 +88,11 @@ function verify(bytes: Uint8Array, layout: Layout, root: number) {
     check(base >= 4 && base % schema.align === 0);
     if (!inline) {
       vt = base - view.getInt32(base, true);
+      check(vt >= 4 && vt + 4 <= bytes.length);
       len = u16(vt);
       size = u16(vt + 2);
       // The pinned TS runtime uses signed 16-bit reads for vtable slots.
-      check(vt >= 4 && len >= 4 && size >= 4 && len % 2 === 0 && len <= 0x7fff && size <= 0x7fff);
+      check(len >= 4 && size >= 4 && len % 2 === 0 && len <= 0x7fff && size <= 0x7fff);
       span(vt, len, 2);
       check(vt + len <= base || base + size <= vt);
     }
@@ -134,6 +136,7 @@ function verify(bytes: Uint8Array, layout: Layout, root: number) {
     }
   }
 
+  check(bytes.length >= 4);
   record(root, pointer(0), 1);
 }
 

@@ -36,7 +36,9 @@ The [Check workflow](../../.github/workflows/check.yml) covers the [published be
 
 Use `required` for branch protection. It runs even after upstream failures and requires explicit success from Notes, TypeScript and packaging. Run `node --test scripts/ci.test.mjs` to exercise event selection and simulate failed, cancelled, skipped and missing results.
 
-The [target matrix](08-parity.md#supported-environments-and-consumers-q86q88-q91) still needs bounded properties, more hosts and browsers, fuzzing, endurance, dependency compatibility, native installs and independent upgrades. Track recovery and registry verification in [#60](https://github.com/GenrikhFetischev/flat-rpc/issues/60).
+The separate [Reliability workflow](../reliability.md) runs bounded Node properties and calibration on PRs, with longer mutation fuzzing and endurance runs nightly.
+
+See [interoperability checks](../interop.md) for current host, browser and upgrade coverage against the [target matrix](08-parity.md#supported-environments-and-consumers-q86q88-q91). Track recovery and registry verification in [#60](https://github.com/GenrikhFetischev/flat-rpc/issues/60).
 
 ## Release train
 
