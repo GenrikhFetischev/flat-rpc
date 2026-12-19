@@ -36,8 +36,15 @@ const upcoming = {
   operations: "API & operations",
   playground: "Playground",
 };
-const next = computed(() => Object.hasOwn(upcoming, current.value));
-const pages = computed(() => next.value ? upcoming : beta);
+const versions = {
+  "0.1.0-beta.1": beta,
+  "0.2.0-alpha.2": { alpha: "First call" },
+  Next: upcoming,
+};
+const version = computed(() =>
+  Object.keys(versions).find(name => Object.hasOwn(versions[name], current.value)) ?? "0.1.0-beta.1",
+);
+const pages = computed(() => versions[version.value]);
 const position = computed(() =>
   Object.keys(pages.value).indexOf(current.value),
 );
@@ -46,7 +53,8 @@ const following = computed(
 );
 
 function switchVersion(event) {
-  location.href = event.target.value === "Next" ? "next.html" : "index.html";
+  const [first] = Object.keys(versions[event.target.value]);
+  location.href = first + ".html";
 }
 
 async function copy({ target }) {
@@ -86,11 +94,10 @@ async function copy({ target }) {
       </label>
       <select
         aria-label="Version"
-        :value="next ? 'Next' : '0.1.0-beta.1'"
+        :value="version"
         @change="switchVersion"
       >
-        <option>0.1.0-beta.1</option>
-        <option>Next</option>
+        <option v-for="(_, name) in versions" :key="name">{{ name }}</option>
       </select>
       <a href="https://github.com/GenrikhFetischev/flat-rpc">GitHub ↗</a>
     </div>
@@ -105,7 +112,7 @@ async function copy({ target }) {
         :aria-current="id === current ? 'page' : undefined"
         >{{ label }}</a
       >
-      <template v-if="!next">
+      <template v-if="pages === beta">
         <small>Packages</small>
         <a
           href="https://github.com/GenrikhFetischev/flat-rpc/releases/tag/v0.1.0-beta.1"
@@ -119,7 +126,7 @@ async function copy({ target }) {
     <main v-else @click="copy">
       <h1>{{ frontmatter.title }}</h1>
       <Content />
-      <footer v-if="!next">
+      <footer v-if="pages === beta">
         <a :href="following + '.html'">{{ beta[following] }} →</a>
       </footer>
     </main>

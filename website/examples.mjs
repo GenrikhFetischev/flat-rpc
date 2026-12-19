@@ -22,6 +22,7 @@ export async function examples(page, base) {
   const extend = await blocks("extend");
   const reference = await blocks("reference");
   const browser = await blocks("browser");
+  const alpha = await blocks("alpha");
   const setup = tutorial("Terminal · Create project");
   const schema = tutorial("schema.fbs");
   const manifest = tutorial("Cargo.toml");
@@ -40,7 +41,7 @@ export async function examples(page, base) {
   const dir = mkdtempSync(tmpdir() + "/flat-rpc-docs-");
   const cwd = dir + "/hello-notes";
 
-  const shell = (command, where = cwd, stderr = "inherit") =>
+  const shell = (command, where = cwd, stderr = "inherit", tools = dir) =>
     execFileSync("sh", ["-ec", command], {
       cwd: where,
       encoding: "utf8",
@@ -49,8 +50,8 @@ export async function examples(page, base) {
         ...process.env,
         // Vite preview sets production mode, but the tagged example needs tsc and Playwright.
         NODE_ENV: "development",
-        CARGO_INSTALL_ROOT: dir,
-        PATH: dir + "/bin:" + process.env.PATH,
+        CARGO_INSTALL_ROOT: tools,
+        PATH: tools + "/bin:" + process.env.PATH,
       },
     }).trim();
   try {
@@ -73,6 +74,9 @@ export async function examples(page, base) {
     assert.equal(shell(rebuild), expected + "\n" + last);
     shell(reference("Terminal"));
     shell(browser("Terminal"), dir);
+    const tools = dir + "/alpha";
+    shell(alpha("Install alpha.2"), dir, "inherit", tools);
+    assert.equal(shell(alpha("Run Echo"), dir, "inherit", tools).split("\n").at(-1), "hello");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

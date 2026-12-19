@@ -17,7 +17,7 @@ try {
   await playground(page, base);
   const links = new Set();
   const upcoming = ["next", "hosts", "operations", "playground"];
-  const pages = ["index", "tutorial", "extend", "browser", "reference", ...upcoming];
+  const pages = ["index", "tutorial", "extend", "browser", "reference", "alpha", ...upcoming];
   for (const width of [360, 1280]) {
     const anchors = new Map();
     const fragments = new Set();
@@ -54,10 +54,8 @@ try {
         if (url.hash) fragments.add(href);
       }
       const version = page.getByLabel("Version", { exact: true });
-      assert.equal(
-        await version.inputValue(),
-        upcoming.includes(name) ? "Next" : "0.1.0-beta.1",
-      );
+      const release = name === "alpha" ? "0.2.0-alpha.2" : "0.1.0-beta.1";
+      assert.equal(await version.inputValue(), upcoming.includes(name) ? "Next" : release);
       if (name !== "playground") {
         const examples = page.locator("figure code");
         for (const example of await examples.all()) {
@@ -81,6 +79,8 @@ try {
   }
   await page.getByLabel("Version").selectOption("0.1.0-beta.1");
   await page.waitForURL(base + "index.html");
+  await page.getByLabel("Version").selectOption("0.2.0-alpha.2");
+  await page.waitForURL(base + "alpha.html");
   await page.getByLabel("Version").selectOption("Next");
   await page.waitForURL(base + "next.html");
   await page.setViewportSize({ width: 1920, height: 1000 });
