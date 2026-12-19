@@ -67,7 +67,6 @@ impl Options {
         let transport = choose(self.transport, prompt, json)?;
         let dir = self.directory;
         let mut config = String::from("[schemas]\nentry = \"schema.fbs\"\n");
-        let mut verify=String::from("from subprocess import PIPE, Popen, run\n\nrun(['flat-rpc', 'generate'], check=True)\n");
         let local = self
             .local_runtime
             .map(fs::canonicalize)
@@ -140,7 +139,6 @@ impl Options {
                     include_str!("templates/memory.rs").into(),
                 ))
             }
-            verify.push_str("run(['cargo', 'build', '--target-dir', 'target'], check=True)\n");
         }
         if let Some(role) = role(Language::Typescript) {
             config.push_str(&format!(
@@ -188,27 +186,8 @@ impl Options {
                     ))
                 }
             }
-            verify.push_str(include_str!("templates/typescript.py"));
-        }
-        let command = |language, bin: &str| match language {
-            Language::Rust => format!("['target/debug/{bin}']"),
-            Language::Typescript => format!("['node', 'dist/{bin}.js']"),
-        };
-        if memory {
-            verify.push_str(&format!(
-                "run({}, check=True, timeout=15)\n",
-                command(caller, "memory")
-            ))
-        } else {
-            verify.push_str(&format!(
-                "caller = {}\nresponder = {}\n",
-                command(caller, "caller"),
-                command(responder, "responder")
-            ));
-            verify.push_str(include_str!("templates/websocket.py"));
         }
         files.push(("flat-rpc.toml", config));
-        files.push(("verify.py", verify));
         fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for (name, content) in files {
             let path = dir.join(name);
@@ -220,10 +199,10 @@ impl Options {
         if json {
             println!(
                 "{}",
-                serde_json::json!({"success":true,"directory":dir,"verify":"python3 verify.py","diagnostics":[]})
+                serde_json::json!({"success":true,"directory":dir,"verify":"flat-rpc verify","diagnostics":[]})
             )
         } else {
-            println!("Run python3 verify.py inside {}", dir.display())
+            println!("Run flat-rpc verify inside {}", dir.display())
         }
         Ok(())
     }
