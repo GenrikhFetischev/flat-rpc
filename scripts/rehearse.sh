@@ -43,6 +43,14 @@ export FLATC
   "$FLAT_RPC_CLI" verify >reply.txt
   grep -qx hello reply.txt
 )
+# Give the documented --local-runtime path only the extracted release artifacts.
+mkdir -p tutorials/runtime/crates tutorials/runtime/packages/flat-rpc
+ln -s "$tmp/flat-rpc-$version" tutorials/runtime/crates/flat-rpc
+tar -xzf "flat-rpc-$version.tgz" -C tutorials/runtime/packages/flat-rpc --strip-components=1
+(
+  cd tutorials/runtime
+  PATH="$tmp/tools/bin:$PATH" node "$root/website/echo.mjs"
+)
 cat > Cargo.toml <<TOML
 [package]
 name = "installed-notes"

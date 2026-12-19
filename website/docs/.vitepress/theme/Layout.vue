@@ -11,7 +11,12 @@ const beta = {
   reference: "Reference",
 };
 const current = computed(() => page.value.relativePath.replace(/\.md$/, ""));
-const upcoming = { next: "Roadmap", playground: "Playground" };
+const upcoming = {
+  next: "First calls",
+  hosts: "JavaScript hosts",
+  operations: "API & operations",
+  playground: "Playground",
+};
 const next = computed(() => Object.hasOwn(upcoming, current.value));
 const pages = computed(() => next.value ? upcoming : beta);
 const position = computed(() =>

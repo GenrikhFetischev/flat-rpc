@@ -8,6 +8,8 @@ Start with the [Notes CRUD quickstart](examples/notes/QUICKSTART.md) to run two 
 
 ## Scaffold an Echo app
 
+The [Next tutorials](website/docs/next.md) cover all four Rust and TypeScript pairings. Follow the [JavaScript host guide](website/docs/hosts.md) to run the same service on Node.js, Bun, Deno or local Workers. See [API and operations](website/docs/operations.md) for deployment and migration.
+
 Use a fresh destination in an existing directory. From this checkout on macOS or Linux, install current stable Rust and Node.js 22+ with npm. Run these commands in a POSIX shell.
 
 ```sh

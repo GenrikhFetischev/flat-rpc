@@ -16,8 +16,11 @@ try {
   const base = `http://127.0.0.1:${server.httpServer.address().port}/flat-rpc/`;
   await playground(page, base);
   const links = new Set();
-  const pages = ["index", "tutorial", "extend", "browser", "reference", "playground", "next"];
+  const upcoming = ["next", "hosts", "operations", "playground"];
+  const pages = ["index", "tutorial", "extend", "browser", "reference", ...upcoming];
   for (const width of [360, 1280]) {
+    const anchors = new Map();
+    const fragments = new Set();
     await page.setViewportSize({ width, height: 800 });
     for (const name of pages) {
       const response = await page.goto(base + name + ".html");
@@ -32,6 +35,10 @@ try {
         ),
         name,
       );
+      for (const id of await page.locator("[id]").evaluateAll(nodes => nodes.map(node => node.id))) {
+        const href = page.url() + "#" + id;
+        anchors.set(href, (anchors.get(href) ?? 0) + 1);
+      }
       for (const href of await page
         .locator("a")
         .evaluateAll((links) => links.map((a) => a.href))) {
@@ -44,15 +51,14 @@ try {
           pages.some((id) => href.split("#")[0] === base + id + ".html"),
           href,
         );
-        if (url.hash)
-          assert.equal(await page.locator(url.hash).count(), 1, href);
+        if (url.hash) fragments.add(href);
       }
       const version = page.getByLabel("Version", { exact: true });
       assert.equal(
         await version.inputValue(),
-        ["next", "playground"].includes(name) ? "Next" : "0.1.0-beta.1",
+        upcoming.includes(name) ? "Next" : "0.1.0-beta.1",
       );
-      if (!["next", "playground"].includes(name)) {
+      if (name !== "playground") {
         await page.locator("figure button").first().click();
         await page
           .getByRole("button", { name: /Copied|Selected/ })
@@ -60,6 +66,7 @@ try {
       }
       console.log(width, name);
     }
+    for (const href of fragments) assert.equal(anchors.get(href), 1, href);
   }
   await page.getByLabel("Version").selectOption("0.1.0-beta.1");
   await page.waitForURL(base + "index.html");
