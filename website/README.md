@@ -13,6 +13,8 @@ The test builds VitePress and serves the production output at the Pages base pat
 
 For editing, run `npx vitepress dev docs`. Keep the published beta snippets self-contained and put unreleased changes in the Next pages. The custom theme preserves the original layout. The site pins VitePress 2 alpha to use Vite 8 independently of the runtime packages.
 
+On desktop, use the header’s Width menu to choose Compact, Standard or Full width. The site remembers this choice in the browser across both versions. Small screens use the available width automatically.
+
 ## Next tutorials
 
 The package and interoperability jobs execute the labeled code blocks from [First calls](docs/next.md) and [JavaScript hosts](docs/hosts.md). Keep each label unique within its page. From the repository root, build the CLI, run `target/debug/flat-rpc flatc` and `npm ci --ignore-scripts`, then run `sh scripts/rehearse.sh` to test the four pairings. Follow the [packed interoperability setup](../docs/interop.md) to run `node website/hosts.mjs` with the delivery tarball, Bun and Deno. Both checks use temporary consumer projects.

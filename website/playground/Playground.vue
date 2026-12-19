@@ -154,7 +154,7 @@ onMounted(run);
 form,
 details {
   background: white;
-  border: 1px solid #d5d9d0;
+  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 20px;
   margin-top: 24px;
@@ -181,7 +181,7 @@ select,
 textarea,
 [role="status"] pre {
   color: inherit;
-  border: 1px solid #adb4a9;
+  border: 1px solid #c7cdd5;
   border-radius: 7px;
   padding: 10px;
   font:
@@ -197,6 +197,7 @@ form button {
 }
 form button {
   grid-row: 3;
+  color: white;
   background: #a93610;
   font-size: 15px;
   font-weight: 650;
@@ -234,7 +235,7 @@ figcaption {
 }
 figcaption span {
   text-transform: none;
-  color: #e3f3e7;
+  color: var(--muted);
 }
 section p {
   font-size: 15px;

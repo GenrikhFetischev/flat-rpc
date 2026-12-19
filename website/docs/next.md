@@ -1,12 +1,14 @@
 ---
-title: Next (unreleased)
+title: Make your first remote call
 ---
 
-The development branch targets support for Rust and TypeScript in either role. Each connection has one caller and one responder. APIs and generated bindings may change before release.
+<p class="intro">Build a client and a server that share one FlatBuffers schema. flat-rpc generates the code that lets the client call a server method and receive a typed reply.</p>
+
+In this tutorial you’ll run two processes. The caller sends a message over WebSocket, the Echo handler returns it, and the caller prints <code>hello</code>. Choose Rust or TypeScript independently for each process.
 
 Try the [RPC playground](./playground.md) to edit a request, inspect its binary frames and trigger a timeout in your browser.
 
-For the published release, follow the [beta tutorial](./tutorial.md). The [parity plan](https://github.com/GenrikhFetischev/flat-rpc/blob/main/docs/specs/08-parity.md) tracks upcoming changes.
+Next is unreleased and its APIs may change. For the published TypeScript-to-Rust workflow, follow the [beta tutorial](./tutorial.md). See the [parity plan](https://github.com/GenrikhFetischev/flat-rpc/blob/main/docs/specs/08-parity.md) for upcoming changes.
 
 ## Scaffold and verify an Echo app
 

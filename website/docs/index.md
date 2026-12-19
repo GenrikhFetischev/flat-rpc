@@ -1,16 +1,43 @@
 ---
-title: One schema. Two languages.
+title: Call server methods from your client
 ---
 
-<p class="intro">Call async Rust handlers from TypeScript. Define each operation once in FlatBuffers and generate both sides of the call.</p>
-<a class="cta" href="tutorial.html">Make your first call →</a>
-<div class="flow" aria-label="A Get call from TypeScript to Rust">
-<div>TypeScript<b>notes.get</b></div><span>NoteKey →<br>← Note</span><div>Rust<b>Store::get</b></div>
+<p class="intro">flat-rpc is a framework for type-safe remote procedure calls (RPC). Define a service once in a FlatBuffers schema, and flat-rpc generates a client you can call and a server interface you implement.</p>
+
+Imagine you’re building a notes app. The client needs to fetch a note by key, and the server knows how to find it. With flat-rpc, both sides get their request and reply types from the same definition.
+
+<div class="flow" aria-label="A client requests a note by key and the server returns its text">
+  <div><strong>Client</strong><code>await notes.get({ key: "hello" })</code></div>
+  <span aria-hidden="true">→</span>
+  <div><strong>Server</strong><code>Look up "hello"</code></div>
+  <span aria-hidden="true">→</span>
+  <div><strong>Reply · note.text</strong><samp>"Buy coffee"</samp></div>
 </div>
 
-## How does the responder choose a handler?
+You write the lookup. flat-rpc encodes the request as binary data, routes it to the right handler and matches the reply to the waiting call.
 
-<p>These methods accept the same input. One returns a note. The other answers a yes-or-no question.</p>
+## When is flat-rpc a good fit?
+
+It works well when you control both sides of an application and make frequent calls that each need one reply.
+
+- **Interactive web apps** can load, search and save records concurrently over one WebSocket.
+- **Desktop apps** can call a local engine in another process through the same typed interface.
+- **Internal services** can share a schema and catch mismatched types when they regenerate and compile their code.
+
+If clients need a continuous stream of updates, plan a separate channel for those events. flat-rpc currently supports one request and one reply per call.
+
+## Supported languages
+
+The published beta generates a **TypeScript client** and a **Rust server** interface. In [Next](./next.md), the unreleased version, you can use Rust or TypeScript on either side, including the same language for both.
+
+<div class="actions">
+  <a class="cta" href="tutorial.html">Build the Notes example →</a>
+  <a href="playground.html">Try the Next playground</a>
+</div>
+
+## Define the service once
+
+Both methods below accept a note key. The schema tells the client that <code>get</code> returns a note and <code>exists</code> returns a status.
 
 ~~~ schema.fbs
 namespace notes;
@@ -25,7 +52,9 @@ rpc_service Notes {
 }
 ~~~
 
-<p>The generated client sends a fully qualified route alongside the binary payload. For <code>notes.get</code>, that route is <code>notes.Notes.Get</code>. The Rust router selects the handler by name before decoding the request.</p>
+## Call the generated methods
+
+The generated client sends a method name alongside the binary payload. For <code>notes.get</code>, that route is <code>notes.Notes.Get</code>. The Rust router uses it to distinguish two methods that accept the same input.
 
 ~~~ TypeScript · inside an async function
 const notes = createNotesClient(connection.call);
@@ -36,7 +65,4 @@ if ((await notes.exists(key)).exists) {
 ~~~
 
 
-## Where it fits
-
-<p>Use this experimental beta for unary calls with one request and one reply. Start with a local process or use the included WebSocket transport for concurrent browser calls. Streaming is unsupported. Your application owns persistence, authentication and TLS.</p>
-<p>Already running a service? Jump to <a href="browser.html">browser integration</a> or check <a href="reference.html">schema support</a>.</p>
+Your application owns persistence, authentication and TLS. See [browser integration](./browser.md) and [schema support](./reference.md) for details.
