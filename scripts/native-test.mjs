@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync, cpSync, rmSync, renameSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, cpSync, rmSync, renameSync, symlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -58,6 +58,16 @@ function exercise(cwd) {
   cpSync("examples/notes/schema.fbs", join(cwd, "schema.fbs"));
   cli("generate", "schema.fbs", "--ts", "out");
   cli("generate", "schema.fbs", "--ts", "out", "--check", "--offline");
+  // JavaScript emit needs curl once to fetch the pinned TypeScript archive
+  // and tar to extract it on every run. Still exclude Cargo and system flatc.
+  if (windows) env.PATH += ";" + join(process.env.SystemRoot, "System32");
+  else for (const tool of ["curl", "tar", "gzip"]) symlinkSync("/usr/bin/" + tool, join(cwd, tool));
+  const emit = ["generate", "schema.fbs", "--rust", "rust", "--js", "js",
+    "--rust-role", "both", "--js-role", "both", "--cache-dir", "compiler-cache"];
+  cli(...emit);
+  cli(...emit, "--check", "--offline");
+  cli("init", "demo", "--caller", "rust", "--responder", "typescript", "--transport", "websocket");
+  assert.match(readFileSync(join(cwd, "demo", "flat-rpc.toml"), "utf8"), /schema\.fbs/);
   const platform = join(cwd, "node_modules", name);
   for (const tool of ["flatc", "flat-rpc"]) {
     const file = join(platform, tool + (windows ? ".exe" : ""));
