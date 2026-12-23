@@ -2,12 +2,16 @@
 
 [The release workflow](../.github/workflows/release.yml) starts on [release.published](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release). Saving a draft, pushing a tag or merging a PR does not upload packages. Publishing the GitHub Release makes its page public immediately. Registry uploads happen separately after checks and approval.
 
+## Trusted publishing preflight
+
+For the existing eight crates and npm runtime, verify both trusted publishing variables are enabled in the GitHub environment. Check each crate individually, including `flat-rpc-client`, and the npm runtime against the [publisher settings](#switch-to-trusted-publishing). A successful GitHub login alone does not establish access to every crate.
+
 ## Before the first release
 
 1. Finish the [distribution review](distribution.md), verify account control and check the package names again. Confirm the [release criteria](specs/07-quality.md#release-train) for the intended version. The current manifest version is a development target.
 2. Open the repository's [Environments settings](https://github.com/GenrikhFetischev/flat-rpc/settings/environments) and select `registry-release`. Check the required reviewer is GenrikhFetischev and only tags matching `v*` are allowed. The designated maintainer can approve their own release. Restrict permission to create release tags to trusted maintainers.
 3. For new package names, provision short-lived **environment secrets** directly in GitHub. Do not send tokens through chat, commit them or put them in environment variables marked as public configuration.
-   - `CARGO_REGISTRY_TOKEN` holds a [crates.io token](https://crates.io/settings/tokens) permitted to publish new crates. Limit it to the seven names in the [distribution review](distribution.md) where supported.
+   - `CARGO_REGISTRY_TOKEN` holds a [crates.io token](https://crates.io/settings/tokens) permitted to publish new crates. Limit it to the eight names in the [distribution review](distribution.md) where supported.
    - `NPM_TOKEN` holds an [npm granular token](https://docs.npmjs.com/creating-and-viewing-access-tokens/) authorized to create the unscoped package `flat-rpc` with [CI publishing permission](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification/). If the registry requires broad access to create a new name, use a dedicated publisher account and the shortest expiry available.
 4. Leave `CRATES_TRUSTED` and `NPM_TRUSTED` unset for this first upload. The workflow checks both registries have configuration before any upload. Presence checks cannot verify permissions.
 
@@ -20,7 +24,7 @@
 
 ## Recover a partial release
 
-Rerun the failed job for the same approved commit. Keep the packaging toolchain unchanged to reproduce the archives. The workflow retries rate-limited reads up to three times, honoring Retry-After up to two minutes and stopping for longer waits. It polls for visibility after successful uploads. If an upload command fails, check the registry response and wait out any indicated cooldown before rerunning. The next run checks both registries again, including uploads that succeeded before a timeout.
+Rerun the failed job for the same approved commit. Keep the packaging toolchain unchanged to reproduce the archives. The workflow retries rate-limited reads up to three times, honoring Retry-After up to two minutes and stopping for longer waits. It polls for visibility after successful uploads. The final npm check allows about 15 minutes of polling delays while npm processes the package. It retries reads only. If an upload command fails, check the registry response and wait out any indicated cooldown before rerunning. The next run checks both registries again, including uploads that succeeded before a timeout.
 
 Run `node --test scripts/publish.test.mjs` to rehearse recovery offline. The tests simulate registry responses and capture publication commands without credentials or uploads.
 
