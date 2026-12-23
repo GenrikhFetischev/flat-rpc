@@ -75,7 +75,7 @@ export async function examples(page, base) {
     shell(reference("Terminal"));
     shell(browser("Terminal"), dir);
     const tools = dir + "/alpha";
-    shell(alpha("Install alpha.2"), dir, "inherit", tools);
+    shell(alpha("Install alpha.3"), dir, "inherit", tools);
     assert.equal(shell(alpha("Run Echo"), dir, "inherit", tools).split("\n").at(-1), "hello");
   } finally {
     rmSync(dir, { recursive: true, force: true });

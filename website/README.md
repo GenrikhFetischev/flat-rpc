@@ -15,7 +15,7 @@ For editing, run `npx vitepress dev docs`. Keep the published beta snippets self
 
 On desktop, use the header’s Width menu to choose Compact, Standard or Full width. The site remembers this choice in the browser across versions. Small screens use the available width automatically.
 
-The version selector separates the published beta, the [alpha.2 registry quickstart](docs/alpha.md) and Next. The site test installs both published CLIs into temporary directories and runs the examples from the rendered pages.
+The version selector separates the published beta, the [alpha.3 registry quickstart](docs/alpha.md) and Next. The site test installs both published CLIs into temporary directories and runs the examples from the rendered pages.
 
 ## Next tutorials
 
