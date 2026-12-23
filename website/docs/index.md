@@ -28,7 +28,7 @@ If clients need a continuous stream of updates, plan a separate channel for thos
 
 ## Supported languages
 
-The **0.2 alpha** supports **Rust and TypeScript** on either side. [Install 0.2.0-alpha.2 and call a TypeScript server from Rust](./alpha.md). The [Next tutorials](./next.md) use the development checkout to show all four combinations.
+The **0.2 alpha** supports **Rust and TypeScript** on either side. [Install 0.2.0-alpha.3 and call a TypeScript server from Rust](./alpha.md). The [Next tutorials](./next.md) use the development checkout to show all four combinations.
 
 The **0.1 beta** tutorial below uses a TypeScript client and a Rust server.
 

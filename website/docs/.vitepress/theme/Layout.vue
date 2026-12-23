@@ -38,7 +38,7 @@ const upcoming = {
 };
 const versions = {
   "0.1.0-beta.1": beta,
-  "0.2.0-alpha.2": { alpha: "First call" },
+  "0.2.0-alpha.3": { alpha: "First call" },
   Next: upcoming,
 };
 const version = computed(() =>

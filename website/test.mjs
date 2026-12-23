@@ -54,7 +54,7 @@ try {
         if (url.hash) fragments.add(href);
       }
       const version = page.getByLabel("Version", { exact: true });
-      const release = name === "alpha" ? "0.2.0-alpha.2" : "0.1.0-beta.1";
+      const release = name === "alpha" ? "0.2.0-alpha.3" : "0.1.0-beta.1";
       assert.equal(await version.inputValue(), upcoming.includes(name) ? "Next" : release);
       if (name !== "playground") {
         const examples = page.locator("figure code");
@@ -79,7 +79,7 @@ try {
   }
   await page.getByLabel("Version").selectOption("0.1.0-beta.1");
   await page.waitForURL(base + "index.html");
-  await page.getByLabel("Version").selectOption("0.2.0-alpha.2");
+  await page.getByLabel("Version").selectOption("0.2.0-alpha.3");
   await page.waitForURL(base + "alpha.html");
   await page.getByLabel("Version").selectOption("Next");
   await page.waitForURL(base + "next.html");

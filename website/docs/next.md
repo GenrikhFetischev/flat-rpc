@@ -8,7 +8,7 @@ In this tutorial you’ll run two processes. The caller sends a message over Web
 
 Try the [RPC playground](./playground.md) to edit a request, inspect its binary frames and trigger a timeout in your browser.
 
-To install from crates.io and npm, follow the [0.2.0-alpha.2 quickstart](./alpha.md). These Next examples use the development checkout. See the [parity plan](https://github.com/GenrikhFetischev/flat-rpc/blob/main/docs/specs/08-parity.md) for upcoming changes.
+To install from crates.io and npm, follow the [0.2.0-alpha.3 quickstart](./alpha.md). These Next examples use the development checkout. See the [parity plan](https://github.com/GenrikhFetischev/flat-rpc/blob/main/docs/specs/08-parity.md) for upcoming changes.
 
 ## Scaffold and verify an Echo app
 

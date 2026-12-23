@@ -1,6 +1,6 @@
 # flat-rpc
 
-[Documentation](https://genrikhfetischev.github.io/flat-rpc/) · [Rust client and TypeScript server (0.2 alpha)](https://genrikhfetischev.github.io/flat-rpc/alpha.html) · [TypeScript client and Rust server (0.1 beta)](https://genrikhfetischev.github.io/flat-rpc/tutorial.html)
+[Documentation](https://genrikhfetischev.github.io/flat-rpc/) · [Rust client and TypeScript server (0.2.0-alpha.3)](https://genrikhfetischev.github.io/flat-rpc/alpha.html) · [TypeScript client and Rust server (0.1 beta)](https://genrikhfetischev.github.io/flat-rpc/tutorial.html)
 
 Generate a typed client and server interface from one FlatBuffers schema. The experimental 0.2 alpha supports Rust and TypeScript in either role. The [notes example](examples/notes/schema.fbs) routes two operations with the same request table by their fully qualified method names.
 
