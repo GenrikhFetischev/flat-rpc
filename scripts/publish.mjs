@@ -43,13 +43,15 @@ async function inspect({ version, names, read, request, sleep }) {
 }
 
 async function verify(options, includeNpm) {
+  // npm may process an accepted upload for several minutes. Only retry reads.
+  const retries = includeNpm ? 18 : 5;
   for (let attempt = 0; ; attempt++) {
     const snapshot = await inspect(options);
     const missing = [...snapshot.missingCrates];
     if (includeNpm && snapshot.npmMissing) missing.push("npm flat-rpc");
     if (!missing.length) return snapshot;
-    if (attempt === 5) throw Error("Missing packages: " + missing.join(", "));
-    await options.sleep(5000 * 2 ** attempt);
+    if (attempt === retries) throw Error("Missing packages: " + missing.join(", "));
+    await options.sleep(Math.min(5000 * 2 ** attempt, includeNpm ? 60000 : 80000));
   }
 }
 

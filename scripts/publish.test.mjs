@@ -77,6 +77,18 @@ test("verify the whole set again without replaying uploads", async () => {
   await assert.rejects(release(options), /Conflict/);
 });
 
+test("slow npm processing completes without a second upload", async () => {
+  const { options, commands, registry } = rehearsal(names.map(name => [name, checksum]));
+  let elapsed = 0;
+  options.run = bin => commands.push(bin);
+  options.sleep = async ms => {
+    elapsed += ms;
+    if (elapsed >= 600_000) registry.set("npm", integrity);
+  };
+  await release(options);
+  assert.deepEqual(commands, ["npm"]);
+});
+
 test("invisible uploads time out without publishing twice", async () => {
   const { options } = rehearsal(names.map(name => [name, checksum]));
   let calls = 0;
